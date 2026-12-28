@@ -35,6 +35,9 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Scrapear cines
+        env:
+          CINEPOLIS_PROXY_URL: ${{ secrets.CINEPOLIS_PROXY_URL }}
+          CINEPOLIS_PROXY_KEY: ${{ secrets.CINEPOLIS_PROXY_KEY }}
         run: node scraper/index.mjs --out public/data.json --previous "${{ steps.pages.outputs.base_url }}/raw.json"
 
       # Si alguna cadena o cine vino vacío, el scraper conserva los datos

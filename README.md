@@ -47,6 +47,22 @@ Solo acepta archivos que realmente sean imágenes (JPG, PNG, WebP o AVIF). Si ni
 
 La API de Cinépolis está detrás de Cloudflare, que a veces rechaza los pedidos que llegan desde las computadoras de GitHub (error 403). El scraper manda los mismos encabezados que un navegador y, si igual lo bloquean, el aviso lo dice explícitamente ("Cloudflare bloqueó el pedido"). En ese caso Erizo sigue funcionando con las otras cadenas y con los últimos datos de Cinépolis que haya conseguido.
 
+Para evitar el bloqueo hay un Cloudflare Worker opcional (`cloudflare/cinepolis-proxy/`) que hace de intermediario: el scraper le manda las consultas y el Worker las reenvía a la API de Cinépolis desde la red de Cloudflare. Solo acepta POST con la clave correcta y siempre reenvía a la misma URL, así que no es un proxy abierto. Si el Worker falla, el scraper prueba ir directo; si no están configuradas las variables, va directo como siempre.
+
+**Publicarlo** (desde `cloudflare/cinepolis-proxy/`, con cuenta gratis de Cloudflare):
+
+```bash
+npx wrangler login
+npx wrangler deploy
+openssl rand -hex 24                 # generar la clave
+npx wrangler secret put ERIZO_KEY    # pegar la clave
+```
+
+**Secrets en GitHub** (Settings → Secrets and variables → Actions):
+
+- `CINEPOLIS_PROXY_URL`: la URL `*.workers.dev` del Worker.
+- `CINEPOLIS_PROXY_KEY`: la misma clave que `ERIZO_KEY`.
+
 ## Correrlo en tu compu
 
 ```bash
