@@ -6,6 +6,9 @@ export const chain = 'Cinépolis';
 const API = 'https://api-g.cinepolis.com/v2/billboards/graphql';
 // Clave pública que usa el sitio web en el navegador.
 const API_KEY = 'lQM6Mkvri1iHksKKCfpAiwGXq0YUZA7Nn6XAXRPr4i13LwXo';
+// Opcional: Worker de Cloudflare que hace de intermediario (ver README).
+const PROXY_URL = process.env.CINEPOLIS_PROXY_URL;
+const PROXY_KEY = process.env.CINEPOLIS_PROXY_KEY;
 const HEADERS = {
   'content-type': 'application/json',
   'x-apikey': API_KEY,
@@ -58,11 +61,24 @@ function posterUrl(media) {
 
 export async function scrape(ctx) {
   const gql = async (query, variables) => {
-    const res = await ctx.fetchJson(API, {
-      method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify({ query, variables }),
-    });
+    const body = JSON.stringify({ query, variables });
+    const direct = () => ctx.fetchJson(API, { method: 'POST', headers: HEADERS, body });
+    let res;
+    if (PROXY_URL && PROXY_KEY) {
+      // Worker de Cloudflare como intermediario; si falla, ir directo.
+      try {
+        res = await ctx.fetchJson(PROXY_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-erizo-key': PROXY_KEY },
+          body,
+        });
+      } catch (e) {
+        console.warn(`Cinépolis: falló el Worker (${e.message}); probando directo`);
+        res = await direct();
+      }
+    } else {
+      res = await direct();
+    }
     if (res.errors) throw new Error(JSON.stringify(res.errors).slice(0, 300));
     return res.data;
   };
