@@ -38,10 +38,29 @@ async function fetchRaw(url, opts = {}, tries = 3) {
         headers: { 'user-agent': UA, 'accept-language': 'es-AR,es;q=0.9', ...(opts.headers || {}) },
         signal: AbortSignal.timeout(30000),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+      if (!res.ok) {
+        // Si el que corta es Cloudflare (protección anti-bots), decirlo claro:
+        // no es un error del scraper sino un bloqueo del sitio a GitHub.
+        const cf = res.headers.get('cf-mitigated') || (res.headers.get('server') || '').includes('cloudflare');
+        let hint = '';
+        if (cf) {
+          const body = await res.text().catch(() => '');
+          hint = /just a moment|challenge|cf-chl|attention required/i.test(body) || res.headers.get('cf-mitigated')
+            ? ' · Cloudflare bloqueó el pedido (protección anti-bots)'
+            : ' · respuesta de Cloudflare';
+        }
+        const err = new Error(`HTTP ${res.status} ${url}${hint}`);
+        err.status = res.status;
+        // 401/403/404 no se arreglan reintentando: cortar ya.
+        if ([401, 403, 404].includes(res.status)) {
+          err.final = true;
+        }
+        throw err;
+      }
       return res;
     } catch (e) {
       lastErr = e;
+      if (e.final) break;
       await new Promise((r) => setTimeout(r, 1000 * (i + 1)));
     }
   }

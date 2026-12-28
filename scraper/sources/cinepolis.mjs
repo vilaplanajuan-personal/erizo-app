@@ -13,6 +13,16 @@ const HEADERS = {
   language: 'ES',
   origin: 'https://cinepolis.com',
   referer: 'https://cinepolis.com/',
+  // Encabezados que manda un navegador real. La API está detrás de
+  // Cloudflare, que puede rechazar pedidos que no parecen de un navegador.
+  accept: 'application/json, text/plain, */*',
+  'accept-language': 'es-AR,es;q=0.9,en;q=0.8',
+  'sec-fetch-site': 'same-site',
+  'sec-fetch-mode': 'cors',
+  'sec-fetch-dest': 'empty',
+  'sec-ch-ua': '"Chromium";v="126", "Google Chrome";v="126", "Not-A.Brand";v="99"',
+  'sec-ch-ua-mobile': '?0',
+  'sec-ch-ua-platform': '"macOS"',
 };
 
 const CINEMAS = {

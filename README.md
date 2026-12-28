@@ -43,6 +43,10 @@ Cada corrida descarga el afiche de cada película y lo sirve desde la propia web
 
 Solo acepta archivos que realmente sean imágenes (JPG, PNG, WebP o AVIF). Si ninguno funciona, la película se muestra con sus iniciales y se abre un aviso en el issue de alertas con el nombre de la película.
 
+## Cinépolis y Cloudflare
+
+La API de Cinépolis está detrás de Cloudflare, que a veces rechaza los pedidos que llegan desde las computadoras de GitHub (error 403). El scraper manda los mismos encabezados que un navegador y, si igual lo bloquean, el aviso lo dice explícitamente ("Cloudflare bloqueó el pedido"). En ese caso Erizo sigue funcionando con las otras cadenas y con los últimos datos de Cinépolis que haya conseguido.
+
 ## Correrlo en tu compu
 
 ```bash
