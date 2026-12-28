@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Erizo — todos los cines en un lugar</title>
+  <meta name="claude:search" content="Erizo es un buscador de cartelera de cine para Buenos Aires: junta horarios de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex en una sola lista. Se filtra por día, zona, cadena, idioma y formato, y cada horario lleva a la página de compra del cine. Interfaz oscura tipo app, pensada para el celular." />
+  <meta name="description" content="Horarios de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex en CABA y GBA, con link directo a la compra." />
+  <meta name="theme-color" content="#0e0d0c" />
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="apple-touch-icon" href="logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1><img class="logo" src="logo.png" alt="" width="40" height="40" />Erizo</h1>
+      <p class="updated" id="updated">Cargando…</p>
+    </div>
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+      <input id="q" type="search" placeholder="Buscar película o cine" autocomplete="off" />
+    </label>
+    <nav class="days" id="days" aria-label="Día"></nav>
+    <div class="filters" id="filters"></div>
+  </header>
+
+  <main>
+    <div class="viewbar">
+      <div class="seg" role="tablist" aria-label="Vista">
+        <button role="tab" data-view="movies" aria-selected="true">Películas</button>
+        <button role="tab" data-view="cinemas" aria-selected="false">Cines</button>
+      </div>
+      <p class="count" id="count"></p>
+    </div>
+    <div id="list" class="list" aria-live="polite"></div>
+  </main>
+
+  <footer class="foot" id="foot"></footer>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-head">
+        <h2 id="sheet-title">Filtros</h2>
+        <button class="link" id="reset">Limpiar</button>
+      </div>
+      <div id="sheet-body"></div>
+      <button class="primary" id="sheet-done">Ver funciones</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

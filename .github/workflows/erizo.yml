@@ -1,0 +1,101 @@
+name: Actualizar Erizo
+
+on:
+  schedule:
+    # Horas en UTC (Argentina = UTC-3). En los minutos 7 y 37 para esquivar la
+    # hora en punto, cuando GitHub está más cargado y atrasa las corridas.
+    - cron: '7 9 * * *'          # 6:07 h: carga del día
+    - cron: '7,37 13-23 * * *'   # 10:07 a 20:37 h, cada 30 min
+    - cron: '7,37 0-2 * * *'     # 21:07 a 23:37 h, cada 30 min
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  issues: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Scrapear cines
+        run: node scraper/index.mjs --out public/data.json --previous "${{ steps.pages.outputs.base_url }}/raw.json"
+
+      # Si alguna cadena o cine vino vacío, el scraper conserva los datos
+      # anteriores y deja el detalle en status/alerts.json. Acá se abre (o
+      # actualiza) un issue para que GitHub te mande un mail, y se cierra solo
+      # cuando todo vuelve a andar.
+      - name: Avisar si algo falló
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="Erizo: el scraper necesita revisión"
+          if [ ! -f status/alerts.json ]; then
+            echo '{"at":"'"$(date -u +%FT%TZ)"'","alerts":[{"message":"El scraper terminó con error antes de generar el resumen. Revisá el log de esta corrida en Actions."}]}' > status/alerts.json
+          fi
+          COUNT=$(node -e "console.log(require('./status/alerts.json').alerts.length)")
+          OPEN=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ "$COUNT" -gt 0 ]; then
+            SIG=$(node -e "const a=require('./status/alerts.json');const k=a.alerts.map(x=>[x.type,x.chain||'',x.cinema||''].join(':')).sort().join('|');console.log(require('crypto').createHash('sha1').update(k).digest('hex').slice(0,12))")
+            node -e "const a=require('./status/alerts.json');console.log('Corrida del '+new Date(a.at).toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',dateStyle:'short',timeStyle:'short',hourCycle:'h23'})+'\n\n'+a.alerts.map(x=>'- '+x.message).join('\n')+'\n\nMientras tanto, Erizo muestra los datos anteriores de esos cines (marcados como sin actualizar). Los datos viejos se descartan solos cuando pasan sus fechas.')" > alert-body.md
+            echo "<!-- erizo-sig:$SIG -->" >> alert-body.md
+            cat alert-body.md >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$OPEN" ]; then
+              # Solo comentar si cambió qué está fallando (no en cada corrida).
+              LAST=$(gh issue view "$OPEN" --json body,comments --jq '([.body] + [.comments[].body]) | last')
+              if echo "$LAST" | grep -q "erizo-sig:$SIG"; then
+                echo "Mismo problema que el último aviso: no se comenta de nuevo."
+              else
+                gh issue comment "$OPEN" --body-file alert-body.md
+              fi
+            else
+              gh issue create --title "$TITLE" --body-file alert-body.md
+            fi
+          elif [ -n "$OPEN" ]; then
+            gh issue close "$OPEN" --comment "Todo volvió a la normalidad: todas las cadenas y cines trajeron funciones."
+          fi
+
+      # GitHub pausa los cron de repos sin actividad por 60 días. Guardar un
+      # resumen chico una vez por día (en la corrida de las 6) mantiene el repo
+      # activo sin llenar el historial de commits.
+      - name: Guardar estado de la corrida
+        if: github.event_name == 'schedule' && github.event.schedule == '7 9 * * *'
+        run: |
+          mkdir -p status
+          node -e "const d=require('./public/data.json');require('fs').writeFileSync('status/last-run.json',JSON.stringify({updatedAt:d.updatedAt,sources:d.sources},null,2)+'\n')"
+          git config user.name "erizo-bot"
+          git config user.email "erizo-bot@users.noreply.github.com"
+          git add status/last-run.json
+          git diff --cached --quiet || git commit -m "Estado de Erizo [skip ci]"
+          git push || true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
