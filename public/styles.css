@@ -491,14 +491,25 @@ main { padding: 20px var(--side) 24px; }
 .ghost svg { width: 14px; height: 14px; fill: currentColor; }
 
 /* ---------- footer ---------- */
-.foot { position: relative; margin: 24px 0 0; padding: 22px var(--side) calc(env(safe-area-inset-bottom) + 28px); font-size: 12px; color: var(--faint); }
+.foot { position: relative; margin: 40px 0 0; padding: 36px var(--side) calc(env(safe-area-inset-bottom) + 28px); font-size: 12px; color: var(--faint); }
 .foot::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 10px; background: var(--strip); border-radius: 2px; }
-.foot p { margin: 6px 0; max-width: 56ch; }
-.legend { margin: 12px 0 0; max-width: 56ch; }
-.legend dt { display: inline; color: var(--muted); font-weight: 700; }
-.legend dt::after { content: ': '; }
-.legend dd { display: inline; margin: 0; }
-.legend dd::after { content: ''; display: block; height: 4px; }
+/* Dos bloques con nombre: de dónde salen los horarios (lectura) y qué significa cada etiqueta (consulta) */
+.foot-sec { max-width: 60ch; }
+.foot-sec + .foot-sec { margin-top: 28px; }
+@media (min-width: 900px) {
+  .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 60ch)); gap: 0 56px; }
+  .foot-sec + .foot-sec { margin-top: 0; }
+}
+.foot h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-family: var(--display); font-size: 16px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.foot h3::after { content: ''; flex: 1; border-top: 2px dotted var(--line); }
+.foot p { margin: 0 0 10px; max-width: 60ch; line-height: 1.5; }
+.foot p:last-child { margin-bottom: 0; }
+/* Leyenda: la etiqueta a la izquierda, su significado a la derecha, un hilo entre filas */
+.legend { margin: 0; max-width: 60ch; }
+.legend > div { display: grid; grid-template-columns: minmax(104px, 34%) 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.legend > div:first-child { border-top: 0; padding-top: 2px; }
+.legend dt { color: var(--muted); font-weight: 700; line-height: 1.35; }
+.legend dd { margin: 0; line-height: 1.4; }
 
 /* ---------- hoja de filtros: tu entrada se arma a medida que elegís ---------- */
 .sheet { position: fixed; inset: 0; z-index: 30; background: rgba(9, 8, 7, 0.66); display: flex; align-items: center; justify-content: center; padding: 16px; animation: sheet-fade .22s ease-out; }

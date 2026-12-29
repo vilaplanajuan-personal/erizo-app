@@ -753,17 +753,23 @@
   function renderFoot() {
     renderStatus();
     $('#foot').innerHTML = `
-      <p>Horarios tomados de los sitios oficiales de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex. Pueden cambiar: confirmá en la página de compra.
-      En Cinemark el link abre la película en ese cine, ese día y esa versión, y ahí tocás el horario: su sitio no permite abrir una función ya elegida. En el resto, el link abre esa función.
-      Solo Cinemark publica butacas disponibles; se actualizan cada 30 minutos entre las 10 y las 23 h.</p>
-      <dl class="legend">
-        <dt>Punto en un día</dt><dd>cartelera parcial (lleno) o sin horarios (vacío): alguna cadena todavía no cargó ese día.</dd>
-        <dt>3 horarios o menos</dt><dd>la película tiene muy pocas funciones ese día.</dd>
-        <dt>Quedan N</dt><dd>butacas libres en esa función: son 20 o menos.</dd>
-        <dt>Empieza en N min</dt><dd>arranca en 15 minutos o menos.</dd>
-        <dt>Trasnoche</dt><dd>función entre las 0 y las 5 h.</dd>
-        <dt>Sin datos nuevos</dt><dd>el sitio del cine no respondió y se muestran sus últimos horarios conocidos.</dd>
-      </dl>`;
+      <section class="foot-sec" aria-labelledby="f-src">
+        <h3 id="f-src">De dónde salen</h3>
+        <p>Horarios tomados de los sitios oficiales de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex. Pueden cambiar: confirmá en la página de compra.</p>
+        <p>En Cinemark el link abre la película en ese cine, ese día y esa versión, y ahí tocás el horario: su sitio no permite abrir una función ya elegida. En el resto, el link abre esa función.</p>
+        <p>Solo Cinemark publica butacas disponibles; se actualizan cada 30 minutos entre las 10 y las 23 h.</p>
+      </section>
+      <section class="foot-sec" aria-labelledby="f-leg">
+        <h3 id="f-leg">Qué significa</h3>
+        <dl class="legend">
+          <div><dt>? en un día</dt><dd>cartelera parcial: alguna cadena todavía no cargó ese día. Un círculo vacío es un día sin horarios.</dd></div>
+          <div><dt>3 horarios o menos</dt><dd>la película tiene muy pocas funciones ese día.</dd></div>
+          <div><dt>Quedan N</dt><dd>butacas libres en esa función: son 20 o menos.</dd></div>
+          <div><dt>Empieza en N min</dt><dd>arranca en 15 minutos o menos.</dd></div>
+          <div><dt>Trasnoche</dt><dd>función entre las 0 y las 5 h.</dd></div>
+          <div><dt>Sin datos nuevos</dt><dd>el sitio del cine no respondió y se muestran sus últimos horarios conocidos.</dd></div>
+        </dl>
+      </section>`;
   }
 
   function render() {
