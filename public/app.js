@@ -4,18 +4,23 @@
 
   const TZ = 'America/Argentina/Buenos_Aires';
   const ZONE_ORDER = ['CABA', 'Norte', 'Oeste', 'Sur', 'Otros'];
-  const LANG_LABEL = { SUB: 'Sub', CAST: 'Cast' };
   const LANG_LONG = { SUB: 'Subtitulada', CAST: 'Castellano' };
   // Marcas propias (monogramas), no son los logos oficiales de cada cadena.
+  // `ink` es el color del texto sobre cada fondo (contraste ≥ 4.5:1).
   const CHAINS = {
-    Cinemark: { abbr: 'CK', color: '#e4002b' },
-    'Cinépolis': { abbr: 'CP', color: '#1f6fd6' },
-    Showcase: { abbr: 'SC', color: '#7b4fd6' },
-    Atlas: { abbr: 'AT', color: '#0f9e94' },
-    Multiplex: { abbr: 'MX', color: '#e09b12' },
+    Cinemark: { abbr: 'CK', color: '#e4002b', ink: '#ffffff' },
+    'Cinépolis': { abbr: 'CP', color: '#1f6fd6', ink: '#ffffff' },
+    Showcase: { abbr: 'SC', color: '#7b4fd6', ink: '#ffffff' },
+    Atlas: { abbr: 'AT', color: '#0f9e94', ink: '#04201d' },
+    Multiplex: { abbr: 'MX', color: '#e09b12', ink: '#1f1400' },
   };
   const LOW_SEATS = 20;
   const FEW_SHOWS = 3;
+  const ROW_LIMIT = 8; // cines visibles por película antes de "ver el resto"
+  const SOON_MIN = 15; // "Empieza pronto"
+  const NOW_WINDOW = 90; // modo "Ahora": próximos 90 minutos
+  const STALE_AFTER_MIN = 90; // más viejo que esto, avisamos
+  const REFETCH_AFTER_MS = 5 * 60 * 1000;
   const FROM_OPTS = [
     ['', 'Todo el día'],
     ['17', 'Desde 17 h'],
@@ -28,17 +33,36 @@
     ['3D', '3D'],
     ['premium', 'Premium (IMAX, 4D, XD…)'],
   ];
+  const LANG_OPTS = [
+    ['', 'Todos'],
+    ['SUB', 'Subtitulada'],
+    ['CAST', 'Castellano'],
+  ];
 
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) =>
     String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const slug = (s) => String(s).replace(/[^\w-]/g, '_');
+  const toMin = (t) => {
+    const [h, m] = t.split(':');
+    return +h * 60 + +m;
+  };
   // Las funciones de trasnoche (00:00–04:59) van al final del día.
   const isLate = (t) => parseInt(t, 10) < 5;
   const tkey = (t) => (isLate(t) ? '2' : '1') + t;
   const byKey = (a, b) => tkey(a).localeCompare(tkey(b));
 
   let DATA = null;
+  let NOW = null;
+  let lastFetch = 0;
+  let lastShows = [];
+  let pushNext = false;
+  let sheetPopPending = false; // cerramos la hoja con history.back(): el popstate no debe releer la URL vieja
+  let keepSort = false; // marcar/desmarcar un cine no lo mueve de lugar en ese momento
+  let sortFavs = new Set();
+  let offline = false;
+  const favs = new Set();
   const state = {
     day: '',
     q: '',
@@ -47,12 +71,18 @@
     lang: '',
     fmt: '',
     from: '',
+    now: false,
+    fav: false,
     view: 'movies',
     open: new Set(),
-    tabs: {},
     chainTab: {},
     cinQ: {},
+    moreRows: new Set(),
+    restored: false, // los filtros vienen de la visita anterior (localStorage)
   };
+  try {
+    (JSON.parse(localStorage.getItem('erizo-favs') || '[]') || []).forEach((id) => favs.add(id));
+  } catch { /* storage no disponible */ }
 
   // ---------- tiempo en Buenos Aires ----------
   function nowAR() {
@@ -63,6 +93,7 @@
     );
     return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
   }
+  NOW = nowAR();
   const WD = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   function dayLabel(iso, today) {
     const d = new Date(iso + 'T12:00:00Z');
@@ -90,34 +121,51 @@
     state.lang = p.get('l') || '';
     state.fmt = p.get('f') || '';
     state.from = p.get('h') || '';
+    state.now = p.get('n') === '1';
+    state.fav = p.get('k') === '1';
     state.view = p.get('v') === 'cinemas' ? 'cinemas' : 'movies';
     state.open = new Set((p.get('m') || '').split(',').filter(Boolean));
+    state.restored = false;
     if (!location.hash) {
       try {
         const saved = JSON.parse(localStorage.getItem('erizo-prefs') || '{}');
         if (saved.z) state.zones = new Set(saved.z);
         if (saved.c) state.chains = new Set(saved.c);
         if (saved.l) state.lang = saved.l;
+        state.restored = state.zones.size > 0 || state.chains.size > 0 || !!state.lang;
       } catch { /* storage no disponible */ }
     }
   }
-  function writeHash() {
+  function writeHash(push) {
     const p = new URLSearchParams();
-    if (state.day && state.day !== DATA.today) p.set('d', state.day);
+    if (state.day && state.day !== NOW.date) p.set('d', state.day);
     if (state.q) p.set('q', state.q);
     if (state.zones.size) p.set('z', [...state.zones].join(','));
     if (state.chains.size) p.set('c', [...state.chains].join(','));
     if (state.lang) p.set('l', state.lang);
     if (state.fmt) p.set('f', state.fmt);
     if (state.from) p.set('h', state.from);
+    if (state.now) p.set('n', '1');
+    if (state.fav) p.set('k', '1');
     if (state.view !== 'movies') p.set('v', state.view);
     if (state.open.size) p.set('m', [...state.open].join(','));
     const h = p.toString();
     try {
-      history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
+      const url = h ? '#' + h : location.pathname + location.search;
+      // Día y vista suman una entrada al historial (el botón Atrás las deshace); el resto la reemplaza.
+      if (push && location.hash.slice(1) !== h) history.pushState(null, '', url);
+      else history.replaceState(history.state, '', url);
     } catch { /* algunos visores no permiten cambiar la URL */ }
+  }
+  // Solo cuando la persona cambia un filtro: abrir un link compartido no pisa sus preferencias.
+  function savePrefs() {
     try {
       localStorage.setItem('erizo-prefs', JSON.stringify({ z: [...state.zones], c: [...state.chains], l: state.lang }));
+    } catch { /* storage no disponible */ }
+  }
+  function saveFavs() {
+    try {
+      localStorage.setItem('erizo-favs', JSON.stringify([...favs]));
     } catch { /* storage no disponible */ }
   }
 
@@ -125,91 +173,198 @@
   function isPremium(f) {
     return f.tags.length > 0;
   }
-  function filtered() {
-    const now = nowAR();
-    const q = norm(state.q).trim();
+  // `o` pisa campos del estado: sirve para contar "qué pasaría si…" sin tocarlo.
+  function filtered(o = {}) {
+    const S = { ...state, ...o };
+    const now = NOW;
+    const nowMin = toMin(now.hm);
+    const q = norm(S.q).trim();
+    const favOn = S.fav && favs.size > 0;
     const out = [];
     for (const s of DATA.shows) {
       const [m, c, date, time, f, lang] = s;
-      if (date !== state.day) continue;
-      if (date === now.date && !isLate(time) && time < now.hm) continue;
-      // Después de medianoche, "hoy" sigue mostrando la trasnoche de ayer.
-      if (state.from && time < state.from.padStart(2, '0') + ':00' && parseInt(time, 10) >= 5) continue;
+      if (date !== S.day) continue;
+      // Hoy: se descarta lo que ya empezó (las trasnoches cuentan recién pasada la medianoche).
+      if (date === now.date && time < now.hm && (!isLate(time) || nowMin < 300)) continue;
+      if (S.now && date === now.date) {
+        let t = toMin(time);
+        if (isLate(time) && nowMin >= 300) t += 1440;
+        if (t < nowMin || t > nowMin + NOW_WINDOW) continue;
+      }
+      // "Desde N h" no corta las trasnoches (00:00–04:59).
+      if (S.from && time < S.from.padStart(2, '0') + ':00' && parseInt(time, 10) >= 5) continue;
       const cin = DATA.cinemas[c];
-      if (state.zones.size && !state.zones.has(cin.zone)) continue;
-      if (state.chains.size && !state.chains.has(cin.chain)) continue;
-      if (state.lang && lang !== state.lang) continue;
+      if (S.zones.size && !S.zones.has(cin.zone)) continue;
+      if (S.chains.size && !S.chains.has(cin.chain)) continue;
+      if (favOn && !favs.has(cin.id)) continue;
+      if (S.lang && lang !== S.lang) continue;
       const fm = DATA.formats[f];
-      if (state.fmt === '2D' && fm.dim !== '2D') continue;
-      if (state.fmt === '3D' && fm.dim !== '3D') continue;
-      if (state.fmt === 'premium' && !isPremium(fm)) continue;
+      if (S.fmt === '2D' && fm.dim !== '2D') continue;
+      if (S.fmt === '3D' && fm.dim !== '3D') continue;
+      if (S.fmt === 'premium' && !isPremium(fm)) continue;
       if (q && !DATA.movies[m]._q.includes(q) && !cin._q.includes(q)) continue;
       out.push(s);
     }
     return out;
   }
 
+  // ---------- foco: los re-render no deben tirar a nadie al inicio ----------
+  const FOCUS_ATTRS = ['data-day', 'data-zone', 'data-lang', 'data-chain', 'data-fmt', 'data-from', 'data-goto', 'data-toggle', 'data-share', 'data-fav', 'data-card-chain', 'data-drop', 'data-act'];
+  function focusSel(el) {
+    if (!el || el === document.body) return null;
+    if (el.id) return '#' + CSS.escape(el.id);
+    for (const a of FOCUS_ATTRS) {
+      if (!el.hasAttribute(a)) continue;
+      let sel = `${el.tagName.toLowerCase()}[${a}="${CSS.escape(el.getAttribute(a))}"]`;
+      if (a === 'data-card-chain') sel += `[data-val="${CSS.escape(el.dataset.val || '')}"]`;
+      return sel;
+    }
+    return null;
+  }
+  function restoreFocus(sel) {
+    if (!sel || document.activeElement !== document.body) return;
+    const el = document.querySelector(sel);
+    if (el && !el.disabled) el.focus({ preventScroll: true });
+  }
+
+  // ---------- iconos ----------
+  const chevron = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5 5.5 9l1.4-1.4 5.1 5.1 5.1-5.1L18.5 9z"/></svg>';
+  const shareIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>';
+  const extIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3ZM5 5h6v2H5v12h12v-6h2v8H3V5h2Z"/></svg>';
+  // Cinemark: el link abre una lista de funciones, no la compra directa.
+  const listIcon = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>';
+  const goIcon = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3Z"/></svg>';
+  const starIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
+  const warnIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2Zm1 14h-2v-5h2v5Zm0 3h-2v-2h2v2Z"/></svg>';
+  const checkIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 17.5-5-5 1.4-1.4 3.6 3.6 8.6-8.6 1.4 1.4-10 10Z"/></svg>';
+
   // ---------- render: cabecera ----------
   function renderDays() {
-    const today = nowAR().date;
+    const today = NOW.date;
     const withShows = new Set(DATA.shows.map((s) => s[2]));
-    // Mostramos siempre los 7 días, aunque alguno todavía no tenga horarios.
+    // Mostramos siempre los días que el scraper trae, aunque alguno todavía no tenga horarios.
     const days = DATA.days.filter((d) => d >= today);
+    if (!state.day) {
+      // Sin día elegido: si hoy ya no queda nada, abrimos mañana.
+      const leftToday = DATA.shows.some((s) => s[2] === today && (isLate(s[3]) || s[3] >= NOW.hm));
+      state.day = leftToday || !days[1] ? days[0] || today : days[1];
+    }
     if (!days.includes(state.day)) state.day = days[0] || today;
+    let anyPartial = false;
+    let anyEmpty = false;
+    $('#days').style.setProperty('--n', Math.max(days.length, 1));
     $('#days').innerHTML = days
       .map((d) => {
         const l = dayLabel(d, today);
         const empty = !withShows.has(d);
         const partial = !empty && DATA.coverage && DATA.coverage[d];
-        const flag = empty ? 'Sin horarios' : partial ? 'Parcial' : '';
-        // En pantallas angostas: nombre corto ("Jue") y la etiqueta como punto.
-        const short = l.name === 'Hoy' ? 'Hoy' : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
-        const flagShort = empty ? 'Sin datos' : 'Parcial';
-        return `<button class="day${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag.toLowerCase() : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${l.sub.split('/')[0]}<span class="full">/${l.sub.split('/')[1]}</span></small>${flag ? `<i class="day-flag"><span class="full">${flag}</span><span class="short">${flagShort}</span></i>` : ''}</button>`;
+        if (empty) anyEmpty = true;
+        if (partial) anyPartial = true;
+        const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
+        // En pantallas angostas: nombre corto ("Jue").
+        const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
+        return `<button class="day${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${l.sub}</small>${flag ? '<i class="day-dot" aria-hidden="true"></i>' : ''}</button>`;
       })
       .join('');
+    $('#days-legend').innerHTML =
+      (anyPartial ? '<span><i class="day-dot lg" aria-hidden="true"></i>Cartelera parcial</span>' : '') +
+      (anyEmpty ? '<span><i class="day-dot lg hollow" aria-hidden="true"></i>Sin horarios</span>' : '');
   }
 
   function activeFilterCount() {
-    return state.chains.size + (state.fmt ? 1 : 0) + (state.from ? 1 : 0);
+    return state.chains.size + (state.fmt ? 1 : 0) + (state.from ? 1 : 0) + (state.lang ? 1 : 0);
   }
-
   function hasFilters() {
-    return state.zones.size > 0 || state.chains.size > 0 || !!state.lang || !!state.fmt || !!state.from;
+    return state.zones.size > 0 || state.chains.size > 0 || !!state.lang || !!state.fmt || !!state.from || state.now || (state.fav && favs.size > 0);
   }
-  function clearFilters() {
-    state.zones.clear();
+  // La hoja solo tiene cadena, formato, horario e idioma; "Limpiar" de los chips borra todo.
+  function clearSheetFilters() {
     state.chains.clear();
     state.fmt = state.from = state.lang = '';
+    state.restored = false;
+  }
+  function clearFilters() {
+    clearSheetFilters();
+    state.zones.clear();
+    state.now = false;
+    state.fav = false;
   }
 
   function renderFilters() {
     const n = activeFilterCount();
     const zones = ZONE_ORDER.filter((z) => DATA.cinemas.some((c) => c.zone === z));
-    $('#filters').innerHTML = [
-      `<button class="chip" data-act="sheet" aria-pressed="${n > 0}"><svg viewBox="0 0 24 24"><path d="M3 5h18v2H3zm4 6h10v2H7zm3 6h4v2h-4z"/></svg>Filtros${n ? `<span class="n">${n}</span>` : ''}</button>`,
-      ...zones.map((z) => `<button class="chip" data-zone="${z}" aria-pressed="${state.zones.has(z)}">${z === 'CABA' ? 'CABA' : 'Zona ' + z}</button>`),
-      `<button class="chip" data-lang="SUB" aria-pressed="${state.lang === 'SUB'}">Subtitulada</button>`,
-      `<button class="chip" data-lang="CAST" aria-pressed="${state.lang === 'CAST'}">Castellano</button>`,
+    const fb = $('#filter-btn');
+    fb.dataset.active = String(n > 0);
+    fb.setAttribute('aria-label', n ? `Filtros, ${n} ${n === 1 ? 'activo' : 'activos'}` : 'Filtros');
+    const badge = $('#filter-n');
+    badge.hidden = n === 0;
+    badge.textContent = n || '';
+    const el = $('#filters');
+    el.innerHTML = [
+      `<button class="chip" data-act="now" aria-pressed="${state.now}" title="Funciones de los próximos ${NOW_WINDOW} minutos">Ahora</button>`,
+      zones.length ? '<span class="grp-lab" id="zone-lab">Zona</span>' : '',
+      ...zones.map((z) => `<button class="chip" data-zone="${z}" aria-pressed="${state.zones.has(z)}" aria-label="${z === 'CABA' ? 'CABA' : 'Zona ' + z}">${z}</button>`),
+      favs.size ? `<button class="chip" data-act="fav" aria-pressed="${state.fav}">Mis cines</button>` : '',
       hasFilters() ? `<button class="chip clear" data-act="clear" aria-label="Limpiar todos los filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z"/></svg>Limpiar</button>` : '',
     ].join('');
+    updateMore();
+  }
+  function updateMore() {
+    const el = $('#filters');
+    el.toggleAttribute('data-more', el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
   }
 
   function renderSheet() {
+    const fk = focusSel(document.activeElement);
     const chains = [...new Set(DATA.cinemas.map((c) => c.chain))];
-    const opt = (attr, val, label, on) => `<button class="chip" ${attr}="${esc(val)}" aria-pressed="${on}">${esc(label)}</button>`;
+    const cnt = (o) => filtered(o).length;
+    // Cada opción muestra cuántas funciones daría; las que no darían ninguna se apagan.
+    const opt = (attr, val, label, on, n, always) => {
+      const off = n === 0 && !on && !always;
+      return `<button class="chip" ${attr}="${esc(val)}" aria-pressed="${on}"${off ? ' disabled title="Sin funciones con esta opción"' : ''}>${esc(label)}<small class="cnt">${n}</small></button>`;
+    };
     $('#sheet-body').innerHTML = `
-      <div class="group"><h3>Cadena</h3><div class="opts">${chains.map((c) => opt('data-chain', c, c, state.chains.has(c))).join('')}</div></div>
-      <div class="group"><h3>Formato</h3><div class="opts">${FMT_OPTS.map(([v, l]) => opt('data-fmt', v, l, state.fmt === v)).join('')}</div></div>
-      <div class="group"><h3>Horario</h3><div class="opts">${FROM_OPTS.map(([v, l]) => opt('data-from', v, l, state.from === v)).join('')}</div></div>
-      <div class="group"><h3>Idioma</h3><div class="opts">${[['', 'Todos'], ['SUB', 'Subtitulada'], ['CAST', 'Castellano']].map(([v, l]) => opt('data-lang', v, l, state.lang === v)).join('')}</div></div>`;
+      <div class="group" role="group" aria-labelledby="g-chain"><h3 id="g-chain">Cadena</h3><div class="opts">${chains.map((c) => opt('data-chain', c, c, state.chains.has(c), cnt({ chains: new Set([c]) }))).join('')}</div></div>
+      <div class="group" role="group" aria-labelledby="g-fmt"><h3 id="g-fmt">Formato</h3><div class="opts">${FMT_OPTS.map(([v, l]) => opt('data-fmt', v, l, state.fmt === v, cnt({ fmt: v }), v === '')).join('')}</div></div>
+      <div class="group" role="group" aria-labelledby="g-from"><h3 id="g-from">Horario</h3><div class="opts">${FROM_OPTS.map(([v, l]) => opt('data-from', v, l, state.from === v, cnt({ from: v }), v === '')).join('')}</div></div>
+      <div class="group" role="group" aria-labelledby="g-lang"><h3 id="g-lang">Idioma</h3><div class="opts">${LANG_OPTS.map(([v, l]) => opt('data-lang', v, l, state.lang === v, cnt({ lang: v }), v === '')).join('')}</div></div>`;
+    const total = filtered().length;
+    const done = $('#sheet-done');
+    done.textContent = total ? `Ver ${total} ${total === 1 ? 'función' : 'funciones'}` : activeFilterCount() ? 'Sin funciones · Quitar filtros' : 'Sin funciones';
+    done.dataset.zero = !total && activeFilterCount() ? '1' : '';
+    restoreFocus(fk);
+  }
+
+  let sheetOpener = null;
+  const INERT_SEL = ['.top', '.searchbar', '.controls', 'main', '#foot'];
+  function openSheet() {
+    sheetOpener = document.activeElement;
+    renderSheet();
+    $('#sheet').hidden = false;
+    document.body.classList.add('lock');
+    INERT_SEL.forEach((s) => { const el = $(s); if (el) el.inert = true; });
+    try { history.pushState({ sheet: 1 }, ''); } catch { /* sin historial */ }
+    $('#sheet-title').focus();
+  }
+  function closeSheet(viaHistory) {
+    const sh = $('#sheet');
+    if (sh.hidden) return;
+    sh.hidden = true;
+    document.body.classList.remove('lock');
+    INERT_SEL.forEach((s) => { const el = $(s); if (el) el.inert = false; });
+    if (!viaHistory && history.state && history.state.sheet) {
+      sheetPopPending = true;
+      try { history.back(); } catch { sheetPopPending = false; }
+    }
+    const back = $('[data-act="sheet"]') || sheetOpener;
+    if (back) back.focus({ preventScroll: true });
   }
 
   // ---------- render: listas ----------
   const shortName = (cin) => cin.name.replace(cin.chain + ' ', '');
   function chainMark(chain) {
-    const c = CHAINS[chain] || { abbr: chain.slice(0, 2).toUpperCase(), color: '#555' };
-    return `<span class="mark" style="--c:${c.color}" title="${esc(chain)}" aria-hidden="true">${esc(c.abbr)}</span>`;
+    const c = CHAINS[chain] || { abbr: chain.slice(0, 2).toUpperCase(), color: '#555', ink: '#fff' };
+    return `<span class="mark" style="--c:${c.color};--ink:${c.ink}" title="${esc(chain)}" aria-hidden="true">${esc(c.abbr)}</span>`;
   }
   function whereText(cin) {
     const area = norm(cin.area) === norm(shortName(cin)) ? '' : cin.area;
@@ -223,28 +378,88 @@
     const when = a && a !== 'recién' ? ` (${a})` : '';
     return `<em class="tag stale" title="El sitio del cine no respondió bien; se muestran los últimos horarios conocidos. Confirmá en la página de compra.">Sin datos nuevos${esc(when)}</em>`;
   }
-  // Aclaración de butacas debajo del encabezado de cada cine.
-  function seatNote(cin, list) {
-    const hasSeats = list.some((s) => s[7] != null);
-    if (hasSeats) {
-      const when = cin.stale && cin.stale !== 'desconocida' ? ago(cin.stale) : ago(DATA.updatedAt);
-      return `<p class="seat-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm1 5h-2v6l5 3 1-1.7-4-2.4V7Z"/></svg><span>Las butacas (“Pocas butacas”, “Agotada”) son las que mostraba el sitio de ${esc(cin.chain)} en la última actualización (${esc(when)}). Pueden haber cambiado: confirmalas al comprar.</span></p>`;
-    }
-    return `<p class="seat-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm1 8h-2v7h2v-7Zm0-3h-2v2h2V7Z"/></svg><span>${esc(cin.chain)} no publica las butacas disponibles. Para verlas, tocá un horario o <a href="${esc(cin.url)}" target="_blank" rel="noopener">entrá a la página del cine</a>.</span></p>`;
+  // Una sola aclaración de butacas por tarjeta, al final (los horarios van primero).
+  function seatNote(lists) {
+    if (!lists.some((l) => l.some((s) => s[7] != null))) return '';
+    return `<p class="seat-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm1 5h-2v6l5 3 1-1.7-4-2.4V7Z"/></svg><span>Solo Cinemark publica butacas. Las que ves (“Pocas butacas”, “Agotada”) son las de la última actualización, ${esc(ago(DATA.updatedAt))}, y pueden haber cambiado: confirmalas al comprar.</span></p>`;
   }
+  function ckNote(cinemas) {
+    if (!cinemas.some((c) => c.chain === 'Cinemark')) return '';
+    return `<p class="ck-note">${extIcon}<span>En Cinemark el horario abre la película en su sitio, con el cine, el día y la versión ya elegidos; ahí elegís la función.</span></p>`;
+  }
+  // Otros días en que esta película tiene funciones (con los mismos filtros).
+  function alsoDays(mi) {
+    const btns = DATA.days
+      .filter((d) => d >= NOW.date && d !== state.day)
+      .map((d) => ({ d, n: filtered({ day: d }).filter((s) => s[0] === mi).length }))
+      .filter((x) => x.n > 0)
+      .slice(0, 3)
+      .map((x) => {
+        const l = dayLabel(x.d, NOW.date);
+        return `<button class="ghost" data-day="${x.d}">${esc(l.name === 'Hoy' || l.name === 'Mañana' ? l.name : l.name + ' ' + l.sub)} · ${x.n}</button>`;
+      })
+      .join('');
+    return btns ? `<p class="also"><span>También en</span>${btns}</p>` : '';
+  }
+  const ckTag = (cin) => (cin.chain === 'Cinemark' ? ' <em class="tag ckhint" title="Cinemark no permite abrir una función ya elegida">Elegís el horario en su sitio</em>' : '');
   const byTime = (a, b) => tkey(a[3]).localeCompare(tkey(b[3]));
-  const zoneSort = (a, b) => {
+  // Mis cines primero; después por zona y nombre.
+  const cinSort = (a, b) => {
     const A = DATA.cinemas[a], B = DATA.cinemas[b];
-    return ZONE_ORDER.indexOf(A.zone) - ZONE_ORDER.indexOf(B.zone) || A.name.localeCompare(B.name);
+    return (sortFavs.has(A.id) ? 0 : 1) - (sortFavs.has(B.id) ? 0 : 1) || ZONE_ORDER.indexOf(A.zone) - ZONE_ORDER.indexOf(B.zone) || A.name.localeCompare(B.name);
   };
+  const groupKey = (cin) => (sortFavs.has(cin.id) ? 'Mis cines' : cin.zone);
+  const groupLabel = (g) => (g === 'Mis cines' ? g : g === 'CABA' ? 'CABA' : 'Zona ' + g);
 
-  function timeChip(s) {
-    const [, , , time, , , url, seats, soldOut] = s;
+  // `sub`: segunda línea de la chapa (nombre del cine o de la película); `mini`: chapa de resumen en la tarjeta.
+  // `mini`: clave de la tarjeta; la chapa de resumen no sale al cine, lleva a esa misma función dentro de la lista.
+  const showKey = (s) => `${s[0]}|${s[1]}|${s[3]}|${s[4]}|${s[5]}`;
+  function timeChip(s, sub = '', mini = '') {
+    const [, ci, date, time, , , url, seats, soldOut] = s;
+    const cin = DATA.cinemas[ci];
     const out = soldOut || seats === 0;
     const low = !out && seats != null && seats <= LOW_SEATS;
-    const tag = out ? '<em class="tag out">Agotada</em>' : low ? '<em class="tag low">Pocas butacas</em>' : isLate(time) ? '<em class="tag late">Trasnoche</em>' : '';
-    const title = out ? 'Agotada' : seats != null ? `${seats} butacas libres` : 'Ir a comprar';
-    return `<a class="time${out ? ' is-out' : ''}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(title)}"><b>${time}</b>${tag}</a>`;
+    const diff = date === NOW.date && !isLate(time) ? toMin(time) - toMin(NOW.hm) : -1;
+    const soon = !out && diff >= 0 && diff <= SOON_MIN;
+    const tag = mini
+      ? ''
+      : out
+      ? '<em class="tag out">Agotada</em>'
+      : soon
+        ? `<em class="tag soon">${diff === 0 ? 'Empieza ya' : `Empieza en ${diff} min`}</em>`
+        : low
+          ? `<em class="tag low">Quedan ${seats}</em>`
+          : isLate(time)
+            ? '<em class="tag late">Trasnoche</em>'
+            : '';
+    const ck = cin.chain === 'Cinemark';
+    const sk = esc(showKey(s));
+    const cls = ['time', mini ? 'mini' : '', out ? 'is-out' : '', cin.stale ? 'stale' : '', ck ? 'ck' : ''].filter(Boolean).join(' ');
+    // Chapa de resumen: lleva la insignia "Próxima función" con un punto que titila.
+    const nx = mini ? '<span class="nx"><i aria-hidden="true"></i>Próxima función</span>' : '';
+    const inner = `<b>${time}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${nx}${tag}`;
+    if (mini) return `<button type="button" class="${cls}" data-goto="${sk}" data-card="${esc(mini)}" title="Ver esta función en la lista" aria-label="${esc(`${time}${sub ? ' en ' + sub : ''}: ver en la lista`)}">${inner}</button>`;
+    if (out) return `<span class="${cls}" data-sk="${sk}" aria-disabled="true">${inner}</span>`;
+    const title = ck ? 'Abre la película en Cinemark; ahí elegís el horario' : seats != null ? `${seats} butacas libres` : 'Ir a comprar';
+    return `<a class="${cls}" data-sk="${sk}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}${ck ? listIcon : goIcon}</a>`;
+  }
+
+  // Las próximas funciones (de Mis cines si hay) como links reales, con el lugar o la película al lado.
+  function nextLinks(list, label, cardKey) {
+    const mine = list.filter((s) => favs.has(DATA.cinemas[s[1]].id));
+    let pool = (mine.length ? mine : list).filter((s) => !(s[8] || s[7] === 0));
+    if (!pool.length) pool = list;
+    const seen = new Set();
+    const picked = [];
+    for (const s of pool.slice().sort(byTime)) {
+      const k = `${s[3]}|${s[1]}|${s[0]}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      picked.push(s);
+      if (picked.length === 3) break;
+    }
+    let html = picked.map((s) => timeChip(s, label(s), cardKey)).join('');
+    return html;
   }
 
   // Funciones agrupadas por formato e idioma: "2D · Subtitulada  20:30 21:10 …"
@@ -259,33 +474,15 @@
     return [...groups.values()]
       .sort((a, b) => a.fm.tags.length - b.fm.tags.length || a.fm.label.localeCompare(b.fm.label) || a.lang.localeCompare(b.lang))
       .map(
-        (g) => `<div class="grp"><p class="grp-label"><span class="fmt${g.fm.tags.length ? ' premium' : ''}">${esc(g.fm.label)}</span>${esc(LANG_LONG[g.lang] || g.lang)}</p><div class="times">${g.shows.map(timeChip).join('')}</div></div>`,
+        (g) => `<div class="grp"><p class="grp-label"><span class="fmt${g.fm.tags.length ? ' premium' : ''}">${esc(g.fm.label)}</span>${esc(LANG_LONG[g.lang] || g.lang)}</p><div class="times">${g.shows.map((s) => timeChip(s)).join('')}</div></div>`,
       )
       .join('');
   }
 
-  // Pestañas horizontales. items: [{id, label, sub, mark, group}]
-  function tabStrip(key, items, selected, variant = '') {
-    let lastGroup = null;
-    const html = items
-      .map((it) => {
-        const sep = it.group && it.group !== lastGroup ? `<span class="tab-sep" data-group="${esc(it.group)}">${esc(it.group)}</span>` : '';
-        lastGroup = it.group;
-        const on = it.id === selected;
-        return `${sep}<button class="tab" role="tab" aria-selected="${on}" data-tab="${esc(key)}" data-tab-id="${esc(it.id)}"${it.q ? ` data-q="${esc(it.q)}"` : ''}>${it.mark || ''}<span class="tab-txt"><b>${esc(it.label)}</b><small>${esc(it.sub)}</small></span></button>`;
-      })
-      .join('');
-    return `<div class="tabs${variant ? ' ' + variant : ''}" role="tablist" data-strip="${esc(key)}">${html}</div>`;
-  }
-
-  const chevron = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5 5.5 9l1.4-1.4 5.1 5.1 5.1-5.1L18.5 9z"/></svg>';
-  const shareIcon = '<svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>';
-  const extIcon = '<svg viewBox="0 0 24 24"><path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3ZM5 5h6v2H5v12h12v-6h2v8H3V5h2Z"/></svg>';
-
   function posterHTML(mv, cls = 'poster') {
-    const initials = esc(mv.title.split(/\s+/).slice(0, 2).map((w) => w[0]).join(''));
-    if (!mv.poster) return `<div class="${cls} ph" aria-hidden="true">${initials}</div>`;
-    return `<img class="${cls}" src="${esc(mv.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'${cls} ph',textContent:'${initials}'}))" />`;
+    const initials = mv.title.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('');
+    if (!mv.poster) return `<div class="${cls} ph" aria-hidden="true">${esc(initials)}</div>`;
+    return `<img class="${cls}" src="${esc(mv.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-initials="${esc(initials)}" />`;
   }
 
   function groupBy(list, idx) {
@@ -297,139 +494,159 @@
     return m;
   }
 
+  const favButton = (cin) => {
+    const on = favs.has(cin.id);
+    return `<button class="star" data-fav="${esc(cin.id)}" aria-pressed="${on}" aria-label="${on ? 'Quitar de Mis cines' : 'Agregar a Mis cines'}: ${esc(cin.name)}">${starIcon}</button>`;
+  };
+
   function renderMovies(shows) {
-    const items = [...groupBy(shows, 0).entries()].sort((a, b) => b[1].length - a[1].length);
-    $('#count').textContent = `${items.length} películas · ${shows.length} funciones`;
-    if (!items.length) return emptyHTML();
-    return items
-      .map(([mi, list]) => {
-        const mv = DATA.movies[mi];
-        const open = state.open.has(mv.id);
-        const byCin = groupBy(list, 1);
-        const nextTimes = [...new Set(list.map((s) => s[3]))].sort(byKey).slice(0, 6);
-        const meta = [mv.runtime ? `${mv.runtime} min` : '', mv.rating, mv.genre].filter(Boolean).join(' · ');
-        const few = list.length <= FEW_SHOWS ? '<em class="tag low">Pocas funciones</em>' : '';
-        let body = '';
-        if (open) {
-          const cinOrder = [...byCin.keys()].sort(zoneSort);
-          // Nivel 1: cadenas (las que tienen más funciones primero).
-          const chainCount = new Map();
-          for (const ci of cinOrder) {
-            const ch = DATA.cinemas[ci].chain;
-            chainCount.set(ch, (chainCount.get(ch) || 0) + byCin.get(ci).length);
-          }
-          const chains = [...chainCount.keys()].sort((a, b) => chainCount.get(b) - chainCount.get(a));
-          let chain = state.chainTab[mv.id];
-          if (!chains.includes(chain)) chain = chains[0];
-          // Nivel 2: cines de esa cadena.
-          const inChain = cinOrder.filter((ci) => DATA.cinemas[ci].chain === chain);
-          let sel = state.tabs[mv.id];
-          if (!inChain.some((ci) => DATA.cinemas[ci].id === sel)) sel = DATA.cinemas[inChain[0]].id;
-          const chainTabs = chains.map((ch) => {
-            const n = cinOrder.filter((ci) => DATA.cinemas[ci].chain === ch).length;
-            return { id: ch, label: ch, sub: `${n} ${n === 1 ? 'cine' : 'cines'} · ${chainCount.get(ch)} func.`, mark: chainMark(ch) };
-          });
-          const tabs = inChain.map((ci) => {
-            const c = DATA.cinemas[ci];
-            const l = byCin.get(ci);
-            return { id: c.id, label: shortName(c), sub: `desde ${l.map((s) => s[3]).sort(byKey)[0]}`, group: c.zone === 'CABA' ? 'CABA' : c.zone, q: norm(`${shortName(c)} ${c.area} ${c.zone}`) };
-          });
-          const ci = cinOrder.find((i) => DATA.cinemas[i].id === sel);
-          const cin = DATA.cinemas[ci];
-          body = `<div class="card-body">
-            ${mv.synopsis ? `<p class="synopsis">${esc(mv.synopsis)}</p>` : ''}
-            <div class="card-actions"><button class="ghost" data-share="${esc(mv.id)}">${shareIcon}Compartir</button><span class="hint">${byCin.size} ${byCin.size === 1 ? 'cine' : 'cines'}</span></div>
-            ${tabStrip(mv.id + '::chain', chainTabs, chain)}
-            ${inChain.length > 3 ? `<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio en ${esc(chain)}" autocomplete="off" enterkeyhint="go" /></label>` : ''}
-            ${tabStrip(mv.id, tabs, sel, 'sub')}
-            <p class="cin-empty" data-cin-empty="${esc(mv.id)}" hidden>Ningún cine de ${esc(chain)} coincide.</p>
-            <div class="panel" role="tabpanel">
-              <div class="panel-head">
-                <div>${chainMark(cin.chain)}<b>${esc(cin.chain)} ${esc(shortName(cin))}</b><small>${esc(whereText(cin))} ${staleTag(cin)}</small></div>
-                <a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a>
-              </div>
-              ${seatNote(cin, byCin.get(ci))}
-              ${groupedTimes(byCin.get(ci))}
-            </div>
-          </div>`;
-        }
-        return `<article class="card" ${open ? 'open' : ''}>
-          <button class="card-head" data-toggle="${esc(mv.id)}" aria-expanded="${open}">
-            ${posterHTML(mv)}
-            <div>
-              <h2>${esc(mv.title)}</h2>
-              <p class="meta">${esc(meta)}</p>
-              <p class="meta">${list.length} funciones en ${byCin.size} ${byCin.size === 1 ? 'cine' : 'cines'} ${few}</p>
-              <div class="next">${nextTimes.map((t) => `<span>${t}</span>`).join('')}</div>
-            </div>
-            ${chevron}
-          </button>${body}
-        </article>`;
-      })
+    const items = [...groupBy(shows, 0).entries()];
+    const earliest = (list) => list.map((s) => tkey(s[3])).sort()[0];
+    items.sort(state.now ? (a, b) => earliest(a[1]).localeCompare(earliest(b[1])) || b[1].length - a[1].length : (a, b) => b[1].length - a[1].length);
+    $('#count').textContent = `${items.length} ${items.length === 1 ? 'película' : 'películas'} · ${state.now ? 'las que empiezan antes, primero' : 'más funciones primero'}`;
+    // Un link compartido puede apuntar a una película sin funciones en este día o con estos filtros.
+    const missNote = [...state.open]
+      .map((id) => DATA.movies.find((m) => m.id === id))
+      .filter((mv) => mv && !items.some(([mi]) => DATA.movies[mi].id === mv.id))
+      .map((mv) => `<div class="notice">No hay funciones de «${esc(mv.title)}» ${state.day === NOW.date ? 'hoy' : 'este día'} con estos filtros. ${hasFilters() ? '<button class="link" data-act="clear">Limpiar filtros</button>' : 'Probá otro día.'}</div>`)
       .join('');
+    if (!items.length) return missNote + emptyHTML();
+    return (
+      missNote +
+      items
+        .map(([mi, list]) => {
+          const mv = DATA.movies[mi];
+          const open = state.open.has(mv.id);
+          const byCin = groupBy(list, 1);
+          const nCin = byCin.size;
+          const meta = [mv.runtime ? `${mv.runtime} min` : '', mv.rating, mv.genre].filter(Boolean).join(' · ');
+          const few = list.length <= FEW_SHOWS ? '<em class="tag few" title="Pocos horarios en este día">3 horarios o menos</em>' : '';
+          const anyStale = [...byCin.keys()].some((ci) => DATA.cinemas[ci].stale);
+          const stale = anyStale ? '<em class="tag stale" title="Algún cine no respondió: se muestran sus últimos horarios conocidos">Sin datos nuevos en algún cine</em>' : '';
+          const bodyId = 'b-' + slug(mv.id);
+          let body = '';
+          if (open) {
+            const cinOrder = [...byCin.keys()].sort(cinSort);
+            const chainCount = new Map();
+            for (const ci of cinOrder) chainCount.set(DATA.cinemas[ci].chain, (chainCount.get(DATA.cinemas[ci].chain) || 0) + 1);
+            const chainList = [...chainCount.keys()].sort((a, b) => chainCount.get(b) - chainCount.get(a));
+            let chainSel = state.chainTab[mv.id] || '';
+            if (chainSel && !chainCount.has(chainSel)) chainSel = '';
+            const chainChips =
+              chainList.length > 1
+                ? `<div class="chain-chips" role="group" aria-label="Cadena"><button class="chip" data-card-chain="${esc(mv.id)}" data-val="" aria-pressed="${chainSel === ''}">Todas</button>${chainList
+                    .map((ch) => `<button class="chip" data-card-chain="${esc(mv.id)}" data-val="${esc(ch)}" aria-pressed="${chainSel === ch}">${chainMark(ch)}${esc(ch)}<small class="cnt">${chainCount.get(ch)}</small></button>`)
+                    .join('')}</div>`
+                : '';
+            const rowsOrder = cinOrder.filter((ci) => !chainSel || DATA.cinemas[ci].chain === chainSel);
+            let lastG = null;
+            const rows = rowsOrder
+              .map((ci) => {
+                const cin = DATA.cinemas[ci];
+                const g = groupKey(cin);
+                const head = g !== lastG ? `<p class="zone-sub">${esc(groupLabel(g))}</p>` : '';
+                lastG = g;
+                return `${head}<section class="cin-row" data-q="${esc(norm(`${cin.name} ${cin.area} ${cin.zone}`))}">
+                  <div class="row-head">
+                    <div class="row-title">${chainMark(cin.chain)}<div><h3>${esc(cin.chain)} ${esc(shortName(cin))}</h3><p class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</p></div></div>
+                    <div class="row-actions">${favButton(cin)}<a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a></div>
+                  </div>
+                  ${groupedTimes(byCin.get(ci))}
+                </section>`;
+              })
+              .join('');
+            body = `<div class="card-body" id="${bodyId}">
+              ${mv.synopsis ? `<p class="synopsis">${esc(mv.synopsis)}</p>` : ''}
+              ${chainChips}
+              ${rowsOrder.length > 6 ? `<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio" aria-label="Buscar cine o barrio para ${esc(mv.title)}" autocomplete="off" enterkeyhint="go" /></label>` : ''}
+              <p class="cin-empty" data-cin-empty="${esc(mv.id)}" hidden>Ningún cine coincide.</p>
+              <div class="cin-rows" data-rows="${esc(mv.id)}">${rows}</div>
+              ${rowsOrder.length > ROW_LIMIT ? `<button class="ghost more-rows" data-more="${esc(mv.id)}" hidden>Ver los ${rowsOrder.length - ROW_LIMIT} cines restantes</button>` : ''}
+              ${alsoDays(mi)}
+              ${ckNote(rowsOrder.map((ci) => DATA.cinemas[ci]))}
+              ${seatNote(rowsOrder.map((ci) => byCin.get(ci)))}
+            </div>`;
+          }
+          return `<article class="card"${open ? ' data-open' : ''}>
+          <div class="card-head" data-head="${esc(mv.id)}">
+            ${posterHTML(mv)}
+            <div class="card-info">
+              <h2><button class="card-toggle" data-toggle="${esc(mv.id)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span>${esc(mv.title)}</span>${chevron}</button></h2>
+              <p class="meta">${esc(meta)}</p>
+              <p class="meta">En ${nCin} ${nCin === 1 ? 'cine' : 'cines'} ${few} ${stale}</p>
+              <button class="share-mini" data-share="${esc(mv.id)}">${shareIcon}Compartir</button>
+              <div class="next-wrap"><div class="next">${nextLinks(list, (s) => `${DATA.cinemas[s[1]].chain}: ${shortName(DATA.cinemas[s[1]])}`, mv.id)}</div></div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(mv.id)}" aria-label="Ver las ${list.length} funciones de ${esc(mv.title)}">Ver las ${list.length} funciones</button>`}
+              <span class="chev-side" aria-hidden="true">${chevron}</span>
+            </div>
+          </div>${body}
+        </article>`;
+        })
+        .join('')
+    );
   }
 
   function renderCinemas(shows) {
-    const items = [...groupBy(shows, 1).entries()].sort((a, b) => zoneSort(a[0], b[0]));
-    $('#count').textContent = `${items.length} cines · ${shows.length} funciones`;
+    const items = [...groupBy(shows, 1).entries()].sort((a, b) => cinSort(a[0], b[0]));
+    $('#count').textContent = `${items.length} ${items.length === 1 ? 'cine' : 'cines'} · por zona`;
     if (!items.length) return emptyHTML();
-    let lastZone = null;
+    let lastG = null;
     return items
       .map(([ci, list]) => {
         const cin = DATA.cinemas[ci];
         const key = 'c-' + cin.id;
         const open = state.open.has(key);
         const byMovie = groupBy(list, 0);
-        const zoneHead = cin.zone !== lastZone ? `<h3 class="zone-head">${cin.zone === 'CABA' ? 'CABA' : 'Zona ' + esc(cin.zone)}</h3>` : '';
-        lastZone = cin.zone;
+        const g = groupKey(cin);
+        const zoneHead = g !== lastG ? `<h2 class="zone-head">${esc(groupLabel(g))}</h2>` : '';
+        lastG = g;
+        const bodyId = 'b-' + slug(key);
         let body = '';
         if (open) {
-          const order = [...byMovie.keys()].sort((a, b) => byMovie.get(b).length - byMovie.get(a).length);
-          let sel = state.tabs[key];
-          if (!order.some((mi) => DATA.movies[mi].id === sel)) sel = DATA.movies[order[0]].id;
-          const tabs = order.map((mi) => {
-            const l = byMovie.get(mi);
-            return { id: DATA.movies[mi].id, label: DATA.movies[mi].title, sub: `${l.length} · desde ${l.map((s) => s[3]).sort(byKey)[0]}`, mark: posterHTML(DATA.movies[mi], 'tab-poster') };
-          });
-          const mi = order.find((i) => DATA.movies[i].id === sel);
-          const mv = DATA.movies[mi];
-          body = `<div class="card-body">
+          const earliest = (l) => l.map((s) => tkey(s[3])).sort()[0];
+          const order = [...byMovie.keys()].sort((a, b) => (state.now ? earliest(byMovie.get(a)).localeCompare(earliest(byMovie.get(b))) : 0) || byMovie.get(b).length - byMovie.get(a).length);
+          const rows = order
+            .map((mi) => {
+              const mv = DATA.movies[mi];
+              return `<section class="cin-row">
+                <div class="row-head"><div class="row-title">${posterHTML(mv, 'tab-poster')}<div><h4>${esc(mv.title)}</h4><p class="meta">${esc([mv.runtime ? mv.runtime + ' min' : '', mv.rating].filter(Boolean).join(' · '))}</p></div></div></div>
+                ${groupedTimes(byMovie.get(mi))}
+              </section>`;
+            })
+            .join('');
+          body = `<div class="card-body" id="${bodyId}">
             ${cin.address ? `<p class="synopsis">${esc(cin.address)}</p>` : ''}
-            ${tabStrip(key, tabs, sel)}
-            <div class="panel" role="tabpanel">
-              <div class="panel-head"><div class="nomark"><b>${esc(mv.title)}</b><small>${esc([mv.runtime ? mv.runtime + ' min' : '', mv.rating].filter(Boolean).join(' · '))}</small></div>
-              <a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a></div>
-              ${seatNote(cin, byMovie.get(mi))}
-              ${groupedTimes(byMovie.get(mi))}
-            </div>
+            <div class="card-actions"><a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a></div>
+            <div class="cin-rows">${rows}</div>
+            ${ckNote([cin])}
+            ${seatNote(order.map((mi) => byMovie.get(mi)))}
           </div>`;
         }
-        const nextTimes = [...new Set(list.map((s) => s[3]))].sort(byKey).slice(0, 6);
-        return `${zoneHead}<article class="card" ${open ? 'open' : ''}>
-          <button class="card-head cin-card" data-toggle="${esc(key)}" aria-expanded="${open}">
+        return `${zoneHead}<article class="card"${open ? ' data-open' : ''}>
+          <div class="card-head cin-card" data-head="${esc(key)}">
             ${chainMark(cin.chain)}
-            <div>
-              <h2>${esc(shortName(cin))} <span class="chain-name">${esc(cin.chain)}</span></h2>
-              <p class="meta">${esc(whereText(cin))} ${staleTag(cin)}</p>
-              <p class="meta">${byMovie.size} películas · ${list.length} funciones</p>
-              <div class="next">${nextTimes.map((t) => `<span>${t}</span>`).join('')}</div>
+            <div class="card-info">
+              <h3><button class="card-toggle" data-toggle="${esc(key)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span>${esc(shortName(cin))} <span class="chain-name">${esc(cin.chain)}</span></span>${chevron}</button></h3>
+              <p class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</p>
+              <p class="meta">${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</p>
+              <div class="next">${nextLinks(list, (s) => DATA.movies[s[0]].title, key)}</div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(key)}" aria-label="Ver las ${byMovie.size} películas de ${esc(cin.name)}">Ver las ${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</button>`}
             </div>
-            ${chevron}
-          </button>${body}
+            ${favButton(cin)}
+          </div>${body}
         </article>`;
       })
       .join('');
   }
 
-  // Aviso de día incompleto: qué cadenas faltan o vienen flojas, y por qué.
+  // Aviso de día incompleto: una línea, con el porqué a pedido.
   const listJoin = (a) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]);
   function coverageHTML() {
-    const l0 = dayLabel(state.day, nowAR().date);
+    const l0 = dayLabel(state.day, NOW.date);
     const dayName = l0.name === 'Mañana' ? 'mañana' : l0.name + ' ' + l0.sub;
+    const why = 'Los cines publican la programación con pocos días de anticipación (los estrenos son los jueves) y en feriados algunos cierran o abren menos salas. Erizo se actualiza cada 30 minutos: este día se completa solo cuando lo carguen.';
     if (!DATA.shows.some((s) => s[2] === state.day)) {
       return `<div class="coverage" role="note">
-        <b>Todavía no hay horarios para ${esc(dayName)}</b>
-        <p>Ningún cine publicó funciones para este día todavía. Los cines cargan la programación con pocos días de anticipación (los estrenos son los jueves) y en feriados algunos cierran. Erizo se actualiza cada 30 minutos: cuando los publiquen, van a aparecer acá solos.</p>
+        <p><b>Todavía no hay horarios para ${esc(dayName)}.</b> Ningún cine publicó funciones para este día.</p>
+        <details><summary>Por qué</summary><p>${esc(why)}</p></details>
       </div>`;
     }
     const cov = DATA.coverage && DATA.coverage[state.day];
@@ -438,52 +655,148 @@
     const missing = cov.missing.filter(inFilter);
     const low = cov.low.filter((x) => inFilter(x.chain));
     if (!missing.length && !low.length) return '';
-    const lines = [];
-    if (missing.length)
-      lines.push(`${listJoin(missing)} ${missing.length === 1 ? 'todavía no publicó' : 'todavía no publicaron'} horarios para este día, o ese día no ${missing.length === 1 ? 'abre' : 'abren'}.`);
-    for (const x of low) lines.push(`${x.chain} cargó menos funciones que de costumbre: ${x.n}, contra unas ${x.usual} en su mejor día de la semana.`);
+    const parts = [];
+    if (missing.length) parts.push(`${listJoin(missing)} ${missing.length === 1 ? 'todavía no publicó' : 'todavía no publicaron'} horarios`);
+    if (low.length) parts.push(`${listJoin(low.map((x) => x.chain))} ${low.length === 1 ? 'cargó' : 'cargaron'} pocas funciones`);
+    const detail = low.map((x) => `${x.chain}: ${x.n} funciones cargadas; lo habitual son unas ${x.usual}.`).join(' ');
     return `<div class="coverage" role="note">
-      <b>Cartelera parcial para ${esc(dayName)}</b>
-      <ul>${lines.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-      <p>Los cines publican la programación con pocos días de anticipación (los estrenos son los jueves) y en feriados algunos cierran o abren menos salas. Erizo se actualiza cada 30 minutos, así que este día se va a completar solo cuando lo carguen.</p>
+      <p><b>Cartelera parcial para ${esc(dayName)}.</b> ${esc(parts.join('; '))}.</p>
+      <details><summary>Por qué</summary><p>${esc(detail ? detail + ' ' + why : why)}</p></details>
     </div>`;
   }
 
+  // ---------- estado vacío: qué filtro lo causa y cómo salir ----------
+  const DROPS = [
+    ['q', () => !!state.q, () => `“${state.q}”`, { q: '' }],
+    ['now', () => state.now, () => 'Ahora', { now: false }],
+    ['fav', () => state.fav && favs.size > 0, () => 'Mis cines', { fav: false }],
+    ['zones', () => state.zones.size > 0, () => [...state.zones].join(', '), { zones: new Set() }],
+    ['chains', () => state.chains.size > 0, () => [...state.chains].join(', '), { chains: new Set() }],
+    ['lang', () => !!state.lang, () => LANG_LONG[state.lang] || state.lang, { lang: '' }],
+    ['fmt', () => !!state.fmt, () => (FMT_OPTS.find((o) => o[0] === state.fmt) || [, state.fmt])[1], { fmt: '' }],
+    ['from', () => !!state.from, () => (FROM_OPTS.find((o) => o[0] === state.from) || [, state.from])[1], { from: '' }],
+  ];
+  function applyDrop(k) {
+    const d = DROPS.find((x) => x[0] === k);
+    if (!d) return;
+    Object.assign(state, d[3], k === 'zones' ? { zones: new Set() } : k === 'chains' ? { chains: new Set() } : {});
+    state.restored = false;
+    if (k === 'q') $('#q').value = '';
+  }
   function emptyHTML() {
     if (!DATA.shows.some((s) => s[2] === state.day)) return '';
-    const today = nowAR();
-    const late = state.day === today.date && today.hm > '23:30';
-    return `<div class="empty"><b>${late ? 'Ya no quedan funciones hoy' : 'No hay funciones con estos filtros'}</b>${late ? 'Probá con mañana.' : 'Probá sacar algún filtro o cambiar de día.'}</div>`;
+    const late = state.day === NOW.date && NOW.hm > '23:30';
+    const drops = DROPS.filter((d) => d[1]())
+      .map((d) => ({ k: d[0], label: d[2](), n: filtered(d[3]).length }))
+      .filter((d) => d.n > 0)
+      .slice(0, 3)
+      .map((d) => `<button class="ghost" data-drop="${d.k}">Quitar ${esc(d.label)} · ${d.n} ${d.n === 1 ? 'función' : 'funciones'}</button>`)
+      .join('');
+    const days = DATA.days
+      .filter((d) => d >= NOW.date && d !== state.day)
+      .map((d) => ({ d, n: filtered({ day: d }).length }))
+      .filter((x) => x.n > 0)
+      .slice(0, 3)
+      .map((x) => {
+        const l = dayLabel(x.d, NOW.date);
+        return `<button class="ghost" data-day="${x.d}">Ver ${esc(l.name === 'Hoy' || l.name === 'Mañana' ? l.name.toLowerCase() : l.name + ' ' + l.sub)} · ${x.n} ${x.n === 1 ? 'función' : 'funciones'}</button>`;
+      })
+      .join('');
+    const title = late ? 'Ya no quedan funciones hoy' : 'No hay funciones con estos filtros';
+    const hint = late ? 'Mirá otro día.' : 'Quitá un filtro o cambiá de día.';
+    return `<div class="empty"><b>${title}</b><p>${hint}</p><div class="empty-actions">${days}${drops}${hasFilters() ? '<button class="ghost" data-act="clear">Limpiar filtros</button>' : ''}</div></div>`;
+  }
+  function savedHTML() {
+    if (!state.restored || !hasFilters()) return '';
+    const parts = [...state.zones, ...state.chains, state.lang ? LANG_LONG[state.lang] : ''].filter(Boolean);
+    return `<div class="notice">Mostrando tus filtros de la última visita: ${esc(parts.join(' · '))}. <button class="link" data-act="clear">Limpiar</button></div>`;
   }
 
+  // ---------- frescura de los datos ----------
+  function renderFresh(shows) {
+    if (!DATA) return;
+    lastShows = shows;
+    const mins = Math.round((Date.now() - new Date(DATA.updatedAt)) / 60000);
+    const old = mins > STALE_AFTER_MIN;
+    const upd = $('#updated');
+    const when = ago(DATA.updatedAt);
+    upd.innerHTML = `<i class="u-dot" aria-hidden="true"></i><span class="u-txt"><small>Actualizado</small><b>${esc(when)}</b></span>`;
+    upd.classList.toggle('old', old);
+    $('#status').classList.toggle('old', old);
+    let html = offline ? '<p class="offline-note" role="status">Sin conexión: mostrando la última cartelera guardada en este dispositivo.</p>' : '';
+    html += DATA.notice ? `<p class="notice">${esc(DATA.notice)}</p>` : '';
+    if (old) html += `<div class="fresh-warn" role="note">${warnIcon}<p><b>Datos desactualizados.</b> Los horarios pueden haber cambiado: confirmalos en la página de compra.</p></div>`;
+    const staleChains = [...new Set(shows.map((s) => DATA.cinemas[s[1]]).filter((c) => c.stale).map((c) => c.chain))];
+    if (staleChains.length) html += `<p class="stale-note">${warnIcon}Sin datos nuevos de ${esc(listJoin(staleChains))}: se muestran sus últimos horarios conocidos y pueden haber cambiado.</p>`;
+    $('#fresh').innerHTML = html;
+  }
+
+  // Estado de cada cadena, arriba: dónde buscamos. Punto verde que late = se consultó bien; rojo = quedó con datos viejos.
+  function renderStatus() {
+    const entries = Object.entries(DATA.sources || {});
+    const okN = entries.reduce((a, [, v]) => a + (v.cinemas || 0), 0);
+    const bad = entries.filter(([, v]) => !v.ok);
+    const head = `Buscamos en ${okN} cines${bad.length ? ` · ${bad.length} ${bad.length === 1 ? 'cadena' : 'cadenas'} con datos viejos` : ''}`;
+    const badge = ([k, v]) => {
+      const n = v.cinemas != null ? v.cinemas : '';
+      return v.ok
+        ? `<li class="src ok" aria-label="${esc(k)}: ${n} cines consultados"><i class="dot" aria-hidden="true"></i><span class="src-name">${esc(k)}</span><span class="src-c">${n}</span></li>`
+        : `<li class="src bad" aria-label="${esc(k)}: sin datos nuevos${v.at ? `, datos de ${esc(ago(v.at))}` : ''}"><i class="dot" aria-hidden="true"></i><span class="src-name">${esc(k)}</span><span class="src-note">sin datos nuevos</span></li>`;
+    };
+    $('#status').innerHTML = `<p class="status-head">${esc(head)}</p><ul class="src-list">${entries.map(badge).join('')}</ul>`;
+  }
   function renderFoot() {
-    const s = DATA.sources || {};
+    renderStatus();
     $('#foot').innerHTML = `
-      <p>${Object.entries(s)
-        .map(([k, v]) => `<span class="src ${v.ok ? '' : 'bad'}" title="${esc(v.ok ? `${v.shows} funciones` : `Falló: ${v.error || ''}${v.at ? ' · datos de ' + ago(v.at) : ''}`)}"><i></i>${esc(k)}</span>`)
-        .join('')}</p>
-      <p>Horarios tomados de los sitios oficiales de cada cadena. Pueden cambiar: confirmá en la página de compra.
+      <p>Horarios tomados de los sitios oficiales de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex. Pueden cambiar: confirmá en la página de compra.
       En Cinemark el link abre la película en ese cine, ese día y esa versión, y ahí tocás el horario: su sitio no permite abrir una función ya elegida. En el resto, el link abre esa función.
-      Solo Cinemark publica butacas disponibles; se actualizan cada 30 minutos entre las 10 y las 23 h.</p>`;
+      Solo Cinemark publica butacas disponibles; se actualizan cada 30 minutos entre las 10 y las 23 h.</p>
+      <dl class="legend">
+        <dt>Punto en un día</dt><dd>cartelera parcial (lleno) o sin horarios (vacío): alguna cadena todavía no cargó ese día.</dd>
+        <dt>3 horarios o menos</dt><dd>la película tiene muy pocas funciones ese día.</dd>
+        <dt>Quedan N</dt><dd>butacas libres en esa función: son 20 o menos.</dd>
+        <dt>Empieza en N min</dt><dd>arranca en 15 minutos o menos.</dd>
+        <dt>Trasnoche</dt><dd>función entre las 0 y las 5 h.</dd>
+        <dt>Sin datos nuevos</dt><dd>el sitio del cine no respondió y se muestran sus últimos horarios conocidos.</dd>
+      </dl>`;
   }
 
   function render() {
+    const fk = focusSel(document.activeElement);
+    NOW = nowAR();
+    if (!keepSort) sortFavs = new Set(favs);
+    keepSort = false;
     renderDays();
+    if (state.now && state.day !== NOW.date) state.now = false;
     renderFilters();
-    document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === state.view)));
+    document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
     const shows = filtered();
-    $('#list').innerHTML = coverageHTML() + (state.view === 'movies' ? renderMovies(shows) : renderCinemas(shows));
-    Object.keys(state.cinQ).forEach(filterCinemaTabs);
-    writeHash();
+    $('#list').innerHTML = savedHTML() + coverageHTML() + (state.view === 'movies' ? renderMovies(shows) : renderCinemas(shows));
+    $('#list').removeAttribute('aria-busy');
+    renderFresh(shows);
+    state.open.forEach(filterRows);
+    writeHash(pushNext);
+    pushNext = false;
+    restoreFocus(fk);
+    setCtrlH();
+  }
+  function safeRender() {
+    try {
+      render();
+    } catch (err) {
+      console.error(err);
+      $('#list').removeAttribute('aria-busy');
+      $('#list').innerHTML = '<div class="empty"><b>No se pudo mostrar la cartelera</b><p>Algo falló al armar la lista.</p><div class="empty-actions"><button class="ghost" data-act="retry">Reintentar</button></div></div>';
+    }
   }
 
   // ---------- interacción ----------
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg;
-    t.hidden = false;
+    t.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => (t.hidden = true), 2200);
+    toast._t = setTimeout(() => t.classList.remove('show'), 3500);
   }
 
   async function share(movieId) {
@@ -508,86 +821,195 @@
     }
   }
 
+  // Las chapas del resumen abren la tarjeta y llevan a esa misma función dentro de la lista.
+  function gotoShow(sk, cardKey) {
+    state.open.add(cardKey);
+    safeRender();
+    const find = () => {
+      const head = document.querySelector(`[data-head="${CSS.escape(cardKey)}"]`);
+      const body = head && head.closest('.card').querySelector('.card-body');
+      return body && body.querySelector(`[data-sk="${CSS.escape(sk)}"]`);
+    };
+    let el = find();
+    if (!el) {
+      // La cadena elegida en la tarjeta la dejaba afuera: volvemos a "Todas".
+      state.chainTab[cardKey] = '';
+      safeRender();
+      el = find();
+    }
+    if (!el) return;
+    const row = el.closest('.cin-row');
+    if (row && row.hidden) {
+      // Cine fuera de los primeros de la lista, o filtrado por la búsqueda de la tarjeta.
+      state.moreRows.add(cardKey);
+      state.cinQ[cardKey] = '';
+      safeRender();
+      el = find() || el;
+    }
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1800);
+  }
+
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('button');
+    const g = e.target.closest('[data-goto]');
+    if (g) return gotoShow(g.dataset.goto, g.dataset.card);
+    if (e.target.closest('a') || e.target.closest('.next')) return;
+    const t = e.target.closest('button, [data-head]');
     if (!t) return;
     const d = t.dataset;
     const inSheet = !!t.closest('#sheet');
-    if (d.day) state.day = d.day;
-    else if (d.zone) state.zones.has(d.zone) ? state.zones.delete(d.zone) : state.zones.add(d.zone);
-    else if (d.lang !== undefined) state.lang = state.lang === d.lang && !inSheet ? '' : d.lang;
-    else if (d.chain) state.chains.has(d.chain) ? state.chains.delete(d.chain) : state.chains.add(d.chain);
-    else if (d.fmt !== undefined) state.fmt = d.fmt;
+    if (d.day) {
+      state.day = d.day;
+      if (d.day !== NOW.date) state.now = false;
+      pushNext = true;
+    } else if (d.zone) {
+      state.zones.has(d.zone) ? state.zones.delete(d.zone) : state.zones.add(d.zone);
+      state.restored = false;
+      savePrefs();
+    } else if (d.lang !== undefined) {
+      state.lang = d.lang;
+      state.restored = false;
+      savePrefs();
+    } else if (d.chain) {
+      state.chains.has(d.chain) ? state.chains.delete(d.chain) : state.chains.add(d.chain);
+      state.restored = false;
+      savePrefs();
+    } else if (d.fmt !== undefined) state.fmt = d.fmt;
     else if (d.from !== undefined) state.from = d.from;
     else if (d.view) {
       state.view = d.view;
-    } else if (d.tab) {
-      if (d.tab.endsWith('::chain')) {
-        state.chainTab[d.tab.slice(0, -7)] = d.tabId;
-        delete state.cinQ[d.tab.slice(0, -7)];
-      }
-      else state.tabs[d.tab] = d.tabId;
-      const strip = t.closest('.tabs');
-      const left = strip ? strip.scrollLeft : 0;
-      render();
-      const again = document.querySelector(`.tabs[data-strip="${CSS.escape(d.tab)}"]`);
-      if (again) again.scrollLeft = left;
-      return;
-    } else if (d.toggle) {
-      state.open.has(d.toggle) ? state.open.delete(d.toggle) : state.open.add(d.toggle);
+      pushNext = true;
+    } else if (d.cardChain !== undefined) state.chainTab[d.cardChain] = d.val;
+    else if (d.more) state.moreRows.add(d.more);
+    else if (d.toggle || d.head) {
+      const k = d.toggle || d.head;
+      state.open.has(k) ? state.open.delete(k) : state.open.add(k);
     } else if (d.share) return share(d.share);
+    else if (d.fav) {
+      favs.has(d.fav) ? favs.delete(d.fav) : favs.add(d.fav);
+      if (!favs.size) state.fav = false;
+      saveFavs();
+      keepSort = true;
+      toast(favs.has(d.fav) ? 'Cine agregado a Mis cines' : 'Cine quitado de Mis cines');
+    } else if (d.drop) {
+      applyDrop(d.drop);
+      savePrefs();
+    }
     else if (d.act === 'sheet') {
-      renderSheet();
-      $('#sheet').hidden = false;
+      openSheet();
+      return;
+    } else if (d.act === 'now') {
+      state.now = !state.now;
+      if (state.now) state.day = NOW.date;
+      state.restored = false;
+    } else if (d.act === 'fav') {
+      state.fav = !state.fav;
+    } else if (d.act === 'retry') {
+      if (DATA) refresh().then((ok) => { if (!ok) safeRender(); });
+      else load();
+      return;
+    } else if (t.id === 'updated') {
+      toast('Actualizando…');
+      refresh().then((ok) => toast(ok ? 'Cartelera al día' : 'No se pudo actualizar: sigo con lo último'));
       return;
     } else if (t.id === 'sheet-done') {
-      $('#sheet').hidden = true;
-    } else if (t.id === 'reset' || d.act === 'clear') {
+      if (!t.dataset.zero) {
+        closeSheet();
+        return;
+      }
+      clearSheetFilters();
+      savePrefs();
+    } else if (t.id === 'reset') {
+      clearSheetFilters();
+      savePrefs();
+    } else if (d.act === 'clear') {
       clearFilters();
+      savePrefs();
     } else return;
-    if (inSheet && t.id !== 'sheet-done') renderSheet();
-    render();
+    if (inSheet) {
+      NOW = nowAR();
+      renderSheet();
+    }
+    safeRender();
   });
   $('#sheet').addEventListener('click', (e) => {
-    if (e.target.id === 'sheet') $('#sheet').hidden = true;
+    if (e.target.id === 'sheet') closeSheet();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') $('#sheet').hidden = true;
+    const sh = $('#sheet');
+    if (sh.hidden) return;
+    if (e.key === 'Escape') {
+      closeSheet();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    // El foco no sale de la hoja mientras está abierta.
+    const f = [...sh.querySelectorAll('button:not([disabled])')];
+    if (!f.length) return;
+    const a = document.activeElement;
+    if (e.shiftKey && (a === f[0] || a === $('#sheet-title') || !sh.contains(a))) {
+      f[f.length - 1].focus();
+      e.preventDefault();
+    } else if (!e.shiftKey && (a === f[f.length - 1] || !sh.contains(a))) {
+      f[0].focus();
+      e.preventDefault();
+    }
   });
-  // Filtra las subpestañas de cines sin volver a dibujar la tarjeta.
-  function filterCinemaTabs(movieId) {
-    const strip = document.querySelector(`.tabs.sub[data-strip="${CSS.escape(movieId)}"]`);
-    if (!strip) return;
+  // Atrás cierra la hoja o deshace el último cambio de día/vista, en vez de salir del sitio.
+  window.addEventListener('popstate', () => {
+    // Cerrar la hoja no deshace nada: el estado en memoria es el vigente; la URL se reescribe a ese estado.
+    if (!$('#sheet').hidden || sheetPopPending) {
+      sheetPopPending = false;
+      if (!$('#sheet').hidden) closeSheet(true);
+      if (DATA) writeHash(false);
+      return;
+    }
+    if (!DATA) return;
+    readHash();
+    $('#q').value = state.q;
+    safeRender();
+  });
+
+  // Filtra los cines de una película sin volver a dibujar la tarjeta.
+  function filterRows(movieId) {
+    const wrap = document.querySelector(`[data-rows="${CSS.escape(movieId)}"]`);
+    if (!wrap) return;
     const q = norm(state.cinQ[movieId] || '').trim();
+    const rowEls = [...wrap.children].filter((el) => !el.classList.contains('zone-sub'));
+    const limited = !q && !state.moreRows.has(movieId) && rowEls.length > ROW_LIMIT;
     let visible = 0;
-    const groupsShown = new Set();
-    strip.querySelectorAll('.tab').forEach((t) => {
-      const show = !q || (t.dataset.q || '').includes(q);
-      t.hidden = !show;
-      if (show) {
-        visible++;
-        let prev = t.previousElementSibling;
-        while (prev && !prev.classList.contains('tab-sep')) prev = prev.previousElementSibling;
-        if (prev) groupsShown.add(prev);
+    let idx = 0;
+    let head = null;
+    let headHasRow = false;
+    const flush = () => { if (head) head.hidden = !headHasRow; };
+    [...wrap.children].forEach((el) => {
+      if (el.classList.contains('zone-sub')) {
+        flush();
+        head = el;
+        headHasRow = false;
+      } else {
+        const show = (!q || (el.dataset.q || '').includes(q)) && (!limited || idx < ROW_LIMIT);
+        idx++;
+        el.hidden = !show;
+        if (show) {
+          visible++;
+          headHasRow = true;
+        }
       }
     });
-    strip.querySelectorAll('.tab-sep').forEach((sep) => (sep.hidden = !groupsShown.has(sep)));
-    strip.scrollLeft = 0;
+    flush();
     const empty = document.querySelector(`[data-cin-empty="${CSS.escape(movieId)}"]`);
     if (empty) empty.hidden = visible > 0;
+    const more = document.querySelector(`[data-more="${CSS.escape(movieId)}"]`);
+    if (more) more.hidden = !limited;
   }
   document.addEventListener('input', (e) => {
     const id = e.target.dataset && e.target.dataset.cinSearch;
     if (!id) return;
     state.cinQ[id] = e.target.value;
-    filterCinemaTabs(id);
-  });
-  document.addEventListener('keydown', (e) => {
-    const id = e.target.dataset && e.target.dataset.cinSearch;
-    if (!id || e.key !== 'Enter') return;
-    e.preventDefault();
-    const first = document.querySelector(`.tabs.sub[data-strip="${CSS.escape(id)}"] .tab:not([hidden])`);
-    if (first) first.click();
+    filterRows(id);
   });
 
   let qTimer;
@@ -595,29 +1017,112 @@
     clearTimeout(qTimer);
     qTimer = setTimeout(() => {
       state.q = e.target.value;
-      render();
+      if (DATA) safeRender();
     }, 120);
   });
 
+  // Póster que no carga: lo reemplazamos por las iniciales (sin handlers en línea).
+  document.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement) || img.dataset.initials === undefined) return;
+      const ph = document.createElement('div');
+      ph.className = img.className + ' ph';
+      ph.setAttribute('aria-hidden', 'true');
+      ph.textContent = img.dataset.initials;
+      img.replaceWith(ph);
+    },
+    true,
+  );
+
+  // ---------- barra de controles: se esconde al bajar, vuelve al subir ----------
+  const controls = $('.controls');
+  let lastY = window.scrollY;
+  function setCtrlH() {
+    document.documentElement.style.setProperty('--ctrl-h', controls.classList.contains('away') ? '0px' : controls.offsetHeight + 'px');
+  }
+  window.addEventListener(
+    'scroll',
+    () => {
+      const y = window.scrollY;
+      const dy = y - lastY;
+      if (Math.abs(dy) < 8) return;
+      controls.classList.toggle('away', dy > 0 && y > 200 && !controls.contains(document.activeElement));
+      setCtrlH();
+      lastY = y;
+    },
+    { passive: true },
+  );
+  controls.addEventListener('focusin', () => {
+    controls.classList.remove('away');
+    setCtrlH();
+  });
+  $('#filters').addEventListener('scroll', updateMore, { passive: true });
+  window.addEventListener('resize', () => {
+    updateMore();
+    setCtrlH();
+  });
+
   // ---------- carga ----------
-  async function load() {
-    readHash();
-    $('#q').value = state.q;
-    try {
-      const res = await fetch('data.json', { cache: 'no-cache' });
-      DATA = await res.json();
-    } catch (e) {
-      $('#list').innerHTML = '<div class="empty"><b>No se pudo cargar la cartelera</b>Probá recargar en un rato.</div>';
-      $('#updated').textContent = '';
-      return;
-    }
+  async function fetchData() {
+    const res = await fetch('data.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    offline = res.headers.get('x-erizo-cache') === '1';
+    return res.json();
+  }
+  function setData(d) {
+    DATA = d;
     DATA.today = nowAR().date;
     DATA.movies.forEach((m) => (m._q = norm(m.title + ' ' + (m.original || ''))));
     DATA.cinemas.forEach((c) => (c._q = norm(c.name + ' ' + c.area)));
-    $('#updated').textContent = `Actualizado ${ago(DATA.updatedAt)}`;
-    if (DATA.notice) $('.viewbar').insertAdjacentHTML('beforebegin', `<p class="notice">${esc(DATA.notice)}</p>`);
-    renderFoot();
-    render();
   }
+  async function load() {
+    readHash();
+    $('#q').value = state.q;
+    $('#list').setAttribute('aria-busy', 'true');
+    $('#list').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+    $('#updated').textContent = 'Cargando…';
+    try {
+      setData(await fetchData());
+    } catch (err) {
+      const http = err && /^HTTP/.test(err.message);
+      $('#list').removeAttribute('aria-busy');
+      $('#list').innerHTML = `<div class="empty"><b>No se pudo cargar la cartelera</b><p>${http ? 'El servicio no responde ahora. Probá de nuevo en unos minutos.' : 'Revisá tu conexión y probá de nuevo.'}</p><div class="empty-actions"><button class="ghost" data-act="retry">Reintentar</button></div></div>`;
+      $('#updated').textContent = http ? 'Sin servicio' : 'Sin conexión';
+      return;
+    }
+    lastFetch = Date.now();
+    renderFoot();
+    safeRender();
+    // Un link compartido a una película: la mostramos, no la dejamos perdida en la lista.
+    const first = state.view === 'movies' && [...state.open][0];
+    const card = first && document.querySelector(`[data-head="${CSS.escape(first)}"]`);
+    if (card) card.closest('.card').scrollIntoView({ block: 'start' });
+  }
+  // Una pestaña que quedó abierta muestra datos viejos: al volver, refrescamos.
+  async function refresh() {
+    try {
+      const d = await fetchData();
+      setData(d);
+      lastFetch = Date.now();
+      renderFoot();
+      safeRender();
+      return true;
+    } catch {
+      return false; // seguimos con lo que hay; el aviso de antigüedad ya lo dice
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && DATA && Date.now() - lastFetch > REFETCH_AFTER_MS) refresh();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && DATA) refresh();
+  });
+  setInterval(() => {
+    if (DATA && !document.hidden) renderFresh(lastShows);
+  }, 60000);
+
   load();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
