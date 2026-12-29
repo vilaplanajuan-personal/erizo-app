@@ -249,7 +249,7 @@
         const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
         // En pantallas angostas: nombre corto ("Jue").
         const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
-        return `<button class="day${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${flag ? '<i class="day-dot" aria-hidden="true"></i>' : ''}</button>`;
+        return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${flag ? '<i class="day-dot" aria-hidden="true"></i>' : ''}</button>`;
       })
       .join('');
     $('#days-legend').innerHTML =
@@ -497,6 +497,88 @@
   const cinLinks = (cin) =>
     `<a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a><a class="ext ext2" href="${esc(mapsUrl(cin))}" target="_blank" rel="noopener" aria-label="¿Dónde queda ${esc(cin.name)}? Abre Google Maps">${pinIcon}¿Dónde queda?</a>`;
 
+  function movieCard([mi, list]) {
+      const mv = DATA.movies[mi];
+      const open = state.open.has(mv.id);
+      const byCin = groupBy(list, 1);
+      const nCin = byCin.size;
+      const meta = [mv.runtime ? `${mv.runtime} min` : '', mv.rating, mv.genre].filter(Boolean).join(' · ');
+      const few = list.length <= FEW_SHOWS ? '<em class="tag few" title="Pocos horarios en este día">3 horarios o menos</em>' : '';
+      const anyStale = [...byCin.keys()].some((ci) => DATA.cinemas[ci].stale);
+      const stale = anyStale ? '<em class="tag stale" title="Algún cine no respondió: se muestran sus últimos horarios conocidos">Sin datos nuevos en algún cine</em>' : '';
+      const bodyId = 'b-' + slug(mv.id);
+      let body = '';
+      if (open) {
+        const cinOrder = [...byCin.keys()].sort(cinSort);
+        const chainCount = new Map();
+        for (const ci of cinOrder) chainCount.set(DATA.cinemas[ci].chain, (chainCount.get(DATA.cinemas[ci].chain) || 0) + 1);
+        const chainList = [...chainCount.keys()].sort((a, b) => chainCount.get(b) - chainCount.get(a));
+        let chainSel = state.chainTab[mv.id] || '';
+        if (chainSel && !chainCount.has(chainSel)) chainSel = '';
+        const chainChips =
+          chainList.length > 1
+            ? `<div class="chain-chips" role="group" aria-label="Cadena"><button class="chip" data-card-chain="${esc(mv.id)}" data-val="" aria-pressed="${chainSel === ''}">Todas</button>${chainList
+                .map((ch) => `<button class="chip" data-card-chain="${esc(mv.id)}" data-val="${esc(ch)}" aria-pressed="${chainSel === ch}">${chainMark(ch)}${esc(ch)}<small class="cnt">${chainCount.get(ch)}</small></button>`)
+                .join('')}</div>`
+            : '';
+        const rowsOrder = cinOrder.filter((ci) => !chainSel || DATA.cinemas[ci].chain === chainSel);
+        let lastG = null;
+        const rows = rowsOrder
+          .map((ci) => {
+            const cin = DATA.cinemas[ci];
+            const g = groupKey(cin);
+            const head = g !== lastG ? `<h3 class="zone-sub" data-zs="${esc(g)}">${esc(groupLabel(g))}</h3>` : '';
+            lastG = g;
+            const list = byCin.get(ci);
+            const isOpen = (state.rowOpen[mv.id] === undefined ? rowsOrder[0] : state.rowOpen[mv.id]) === ci;
+            const rid = `r-${mv.id}-${ci}`;
+            const first = list.reduce((m, x) => (x[3] < m ? x[3] : m), list[0][3]);
+            return `${head}<section class="cin-row acc"${isOpen ? ' data-open' : ''} data-z="${esc(g)}" data-q="${esc(norm(`${cin.name} ${cin.area} ${cin.zone}`))}">
+              <h4 class="row-h"><button class="row-toggle" data-row="${esc(mv.id)}|${ci}" aria-expanded="${isOpen}" aria-controls="${esc(rid)}">
+                <span class="row-txt">${chainLogo(cin.chain)}<span class="row-name">${esc(shortName(cin))}</span><span class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</span><span class="meta row-sum">${list.length} ${list.length === 1 ? 'función' : 'funciones'} · desde ${esc(first)}</span></span>
+                ${chevron}
+              </button></h4>
+              ${isOpen ? `<div class="row-body" id="${esc(rid)}"><div class="row-links">${cinLinks(cin)}</div>${groupedTimes(list)}</div>` : ''}
+            </section>`;
+          })
+          .join('');
+        // Saltos por zona: solo si la lista cruza más de una.
+        const zoneCount = new Map();
+        for (const ci of rowsOrder) zoneCount.set(groupKey(DATA.cinemas[ci]), (zoneCount.get(groupKey(DATA.cinemas[ci])) || 0) + 1);
+        const zoneJump =
+          zoneCount.size > 1
+            ? `<div class="zone-jump" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div>`
+            : '';
+        body = `<div class="card-body" id="${bodyId}">
+          <div class="card-pin"><button class="pin-bar" data-toggle="${esc(mv.id)}" tabindex="-1" aria-label="Cerrar ${esc(mv.title)}"><span class="pin-ttl">${esc(mv.title)}</span><span class="pin-sub">${nCin} ${nCin === 1 ? 'cine' : 'cines'}</span>${chevron}</button></div>
+          ${mv.synopsis ? `<div class="syn"><p class="syn-label">Sinopsis</p><p class="synopsis">${esc(mv.synopsis)}</p></div>` : ''}
+          <div class="card-tools">
+          ${chainChips}
+          ${`<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio" aria-label="Buscar cine o barrio para ${esc(mv.title)}" autocomplete="off" enterkeyhint="go" /></label>`}
+          ${zoneJump}
+          </div>
+          <p class="cin-empty" data-cin-empty="${esc(mv.id)}" hidden>Ningún cine coincide.</p>
+          <div class="cin-rows" data-rows="${esc(mv.id)}">${rows}</div>
+          ${rowsOrder.length > ROW_LIMIT ? `<button class="ghost more-rows" data-more="${esc(mv.id)}" hidden>Ver los ${rowsOrder.length - ROW_LIMIT} cines restantes</button>` : ''}
+          ${alsoDays(mi)}
+          ${ckNote(rowsOrder.map((ci) => DATA.cinemas[ci]))}
+          ${seatNote(rowsOrder.map((ci) => byCin.get(ci)))}
+        </div>`;
+      }
+      return `<article class="card"${open ? ' data-open' : ''}>
+      <div class="card-head" data-head="${esc(mv.id)}">
+        ${posterHTML(mv)}
+        <div class="card-info">
+          <h2><button class="card-toggle" data-toggle="${esc(mv.id)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span class="tw"><span class="ttl">${esc(mv.title)}</span><i class="ul" aria-hidden="true"></i></span>${chevron}</button></h2>
+          <p class="meta">${esc(meta)}</p>
+          <p class="meta">En ${nCin} ${nCin === 1 ? 'cine' : 'cines'} ${few} ${stale}</p>
+          <button class="share-mini" data-share="${esc(mv.id)}">${shareIcon}Compartir</button>
+          <div class="next-wrap"><div class="next">${nextLinks(list, (s) => `${DATA.cinemas[s[1]].chain}: ${shortName(DATA.cinemas[s[1]])}`, mv.id)}</div></div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(mv.id)}" aria-label="Ver las ${list.length} funciones de ${esc(mv.title)}">Ver las ${list.length} funciones</button>`}
+          <span class="chev-side" aria-hidden="true">${chevron}</span>
+        </div>
+      </div>${body}
+    </article>`;
+  }
   function renderMovies(shows) {
     const items = [...groupBy(shows, 0).entries()];
     const earliest = (list) => list.map((s) => tkey(s[3])).sort()[0];
@@ -511,90 +593,7 @@
     if (!items.length) return missNote + emptyHTML();
     return (
       missNote +
-      items
-        .map(([mi, list]) => {
-          const mv = DATA.movies[mi];
-          const open = state.open.has(mv.id);
-          const byCin = groupBy(list, 1);
-          const nCin = byCin.size;
-          const meta = [mv.runtime ? `${mv.runtime} min` : '', mv.rating, mv.genre].filter(Boolean).join(' · ');
-          const few = list.length <= FEW_SHOWS ? '<em class="tag few" title="Pocos horarios en este día">3 horarios o menos</em>' : '';
-          const anyStale = [...byCin.keys()].some((ci) => DATA.cinemas[ci].stale);
-          const stale = anyStale ? '<em class="tag stale" title="Algún cine no respondió: se muestran sus últimos horarios conocidos">Sin datos nuevos en algún cine</em>' : '';
-          const bodyId = 'b-' + slug(mv.id);
-          let body = '';
-          if (open) {
-            const cinOrder = [...byCin.keys()].sort(cinSort);
-            const chainCount = new Map();
-            for (const ci of cinOrder) chainCount.set(DATA.cinemas[ci].chain, (chainCount.get(DATA.cinemas[ci].chain) || 0) + 1);
-            const chainList = [...chainCount.keys()].sort((a, b) => chainCount.get(b) - chainCount.get(a));
-            let chainSel = state.chainTab[mv.id] || '';
-            if (chainSel && !chainCount.has(chainSel)) chainSel = '';
-            const chainChips =
-              chainList.length > 1
-                ? `<div class="chain-chips" role="group" aria-label="Cadena"><button class="chip" data-card-chain="${esc(mv.id)}" data-val="" aria-pressed="${chainSel === ''}">Todas</button>${chainList
-                    .map((ch) => `<button class="chip" data-card-chain="${esc(mv.id)}" data-val="${esc(ch)}" aria-pressed="${chainSel === ch}">${chainMark(ch)}${esc(ch)}<small class="cnt">${chainCount.get(ch)}</small></button>`)
-                    .join('')}</div>`
-                : '';
-            const rowsOrder = cinOrder.filter((ci) => !chainSel || DATA.cinemas[ci].chain === chainSel);
-            let lastG = null;
-            const rows = rowsOrder
-              .map((ci) => {
-                const cin = DATA.cinemas[ci];
-                const g = groupKey(cin);
-                const head = g !== lastG ? `<h3 class="zone-sub" data-zs="${esc(g)}">${esc(groupLabel(g))}</h3>` : '';
-                lastG = g;
-                const list = byCin.get(ci);
-                const isOpen = (state.rowOpen[mv.id] === undefined ? rowsOrder[0] : state.rowOpen[mv.id]) === ci;
-                const rid = `r-${mv.id}-${ci}`;
-                const first = list.reduce((m, x) => (x[3] < m ? x[3] : m), list[0][3]);
-                return `${head}<section class="cin-row acc"${isOpen ? ' data-open' : ''} data-z="${esc(g)}" data-q="${esc(norm(`${cin.name} ${cin.area} ${cin.zone}`))}">
-                  <h4 class="row-h"><button class="row-toggle" data-row="${esc(mv.id)}|${ci}" aria-expanded="${isOpen}" aria-controls="${esc(rid)}">
-                    <span class="row-txt">${chainLogo(cin.chain)}<span class="row-name">${esc(shortName(cin))}</span><span class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</span><span class="meta row-sum">${list.length} ${list.length === 1 ? 'función' : 'funciones'} · desde ${esc(first)}</span></span>
-                    ${chevron}
-                  </button></h4>
-                  ${isOpen ? `<div class="row-body" id="${esc(rid)}"><div class="row-links">${cinLinks(cin)}</div>${groupedTimes(list)}</div>` : ''}
-                </section>`;
-              })
-              .join('');
-            // Saltos por zona: solo si la lista cruza más de una.
-            const zoneCount = new Map();
-            for (const ci of rowsOrder) zoneCount.set(groupKey(DATA.cinemas[ci]), (zoneCount.get(groupKey(DATA.cinemas[ci])) || 0) + 1);
-            const zoneJump =
-              zoneCount.size > 1
-                ? `<div class="zone-jump" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div>`
-                : '';
-            body = `<div class="card-body" id="${bodyId}">
-              <div class="card-pin"><button class="pin-bar" data-toggle="${esc(mv.id)}" tabindex="-1" aria-label="Cerrar ${esc(mv.title)}"><span class="pin-ttl">${esc(mv.title)}</span><span class="pin-sub">${nCin} ${nCin === 1 ? 'cine' : 'cines'}</span>${chevron}</button></div>
-              ${mv.synopsis ? `<div class="syn"><p class="syn-label">Sinopsis</p><p class="synopsis">${esc(mv.synopsis)}</p></div>` : ''}
-              <div class="card-tools">
-              ${chainChips}
-              ${`<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio" aria-label="Buscar cine o barrio para ${esc(mv.title)}" autocomplete="off" enterkeyhint="go" /></label>`}
-              ${zoneJump}
-              </div>
-              <p class="cin-empty" data-cin-empty="${esc(mv.id)}" hidden>Ningún cine coincide.</p>
-              <div class="cin-rows" data-rows="${esc(mv.id)}">${rows}</div>
-              ${rowsOrder.length > ROW_LIMIT ? `<button class="ghost more-rows" data-more="${esc(mv.id)}" hidden>Ver los ${rowsOrder.length - ROW_LIMIT} cines restantes</button>` : ''}
-              ${alsoDays(mi)}
-              ${ckNote(rowsOrder.map((ci) => DATA.cinemas[ci]))}
-              ${seatNote(rowsOrder.map((ci) => byCin.get(ci)))}
-            </div>`;
-          }
-          return `<article class="card"${open ? ' data-open' : ''}>
-          <div class="card-head" data-head="${esc(mv.id)}">
-            ${posterHTML(mv)}
-            <div class="card-info">
-              <h2><button class="card-toggle" data-toggle="${esc(mv.id)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span class="tw"><span class="ttl">${esc(mv.title)}</span><i class="ul" aria-hidden="true"></i></span>${chevron}</button></h2>
-              <p class="meta">${esc(meta)}</p>
-              <p class="meta">En ${nCin} ${nCin === 1 ? 'cine' : 'cines'} ${few} ${stale}</p>
-              <button class="share-mini" data-share="${esc(mv.id)}">${shareIcon}Compartir</button>
-              <div class="next-wrap"><div class="next">${nextLinks(list, (s) => `${DATA.cinemas[s[1]].chain}: ${shortName(DATA.cinemas[s[1]])}`, mv.id)}</div></div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(mv.id)}" aria-label="Ver las ${list.length} funciones de ${esc(mv.title)}">Ver las ${list.length} funciones</button>`}
-              <span class="chev-side" aria-hidden="true">${chevron}</span>
-            </div>
-          </div>${body}
-        </article>`;
-        })
-        .join('')
+      items.map(movieCard).join('')
     );
   }
 
@@ -819,6 +818,103 @@
       $('#list').innerHTML = '<div class="empty"><b>No se pudo mostrar la cartelera</b><p>Algo falló al armar la lista.</p><div class="empty-actions"><button class="ghost" data-act="retry">Reintentar</button></div></div>';
     }
   }
+  // Abrir y cerrar acordeones con un deslizamiento: la lista se redibuja, así que el cuerpo que se abre crece desde 0 y
+  // el que se cierra se repone como "fantasma" que se encoge hasta desaparecer. Sin fundido: solo altura.
+  const SLIDE_MS = 480;
+  const SLIDE_EASE = 'cubic-bezier(.4, 0, .2, 1)';
+  const SLIDE_EASE_BACK = 'cubic-bezier(.8, 0, .6, 1)'; // la curva anterior invertida: cerrar es exactamente abrir al revés
+  const slideOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let sliding = 0; // mientras algo se desliza no se recalculan los subrayados en cada cuadro (sería medir el layout 60 veces por segundo)
+  function slideStart() { sliding++; }
+  function slideEnd() { if (--sliding <= 0) { sliding = 0; placeUnderlines(); } }
+  function snapshotBody(el) {
+    if (!el) return null;
+    const h = el.offsetHeight;
+    const g = el.cloneNode(true);
+    g.removeAttribute('id');
+    g.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    g.inert = true;
+    g.setAttribute('aria-hidden', 'true');
+    // Solo se ve la parte de arriba mientras se encoge: se recortan los cines de más abajo para que el fantasma sea liviano.
+    const rows = g.querySelector('.cin-rows');
+    if (rows) {
+      [...rows.children].slice(14).forEach((n) => n.remove());
+      while (rows.nextElementSibling) rows.nextElementSibling.remove();
+    }
+    return { g, h };
+  }
+  // Contención: el interior no vuelve a calcular su layout mientras cambia solo la altura de la caja.
+  function slide(el, from, to, easing, done) {
+    el.style.overflow = 'hidden';
+    el.style.contain = 'layout paint';
+    slideStart();
+    let ended = false;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      done();
+      slideEnd();
+    };
+    const an = el.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: SLIDE_MS, easing });
+    an.onfinish = an.oncancel = end;
+    setTimeout(end, SLIDE_MS + 400); // por si el navegador no llega a terminar la animación (pestaña oculta)
+  }
+  // Mantiene quieta en pantalla la cabecera tocada mientras el contenido de arriba se encoge o el de abajo crece (sin saltos ni scroll final).
+  function holdAnchor(find, y0) {
+    if (!slideOk()) return;
+    const root = document.documentElement;
+    root.classList.add('sliding');
+    const t0 = performance.now();
+    const step = () => {
+      const el = find();
+      if (el) {
+        const dy = el.getBoundingClientRect().top - y0;
+        if (Math.abs(dy) > 0.5) window.scrollBy({ top: dy, left: 0, behavior: 'instant' });
+      }
+      if (performance.now() - t0 < SLIDE_MS + 60) requestAnimationFrame(step);
+      else root.classList.remove('sliding');
+    };
+    step();
+  }
+  function slideOpen(el) {
+    if (!el || !slideOk()) return;
+    slide(el, 0, el.offsetHeight, SLIDE_EASE, () => { el.style.overflow = ''; el.style.contain = ''; });
+  }
+  function slideClose(snap, after) {
+    if (!snap || !after || !slideOk()) return;
+    const g = snap.g;
+    after.after(g);
+    slide(g, snap.h, 0, SLIDE_EASE_BACK, () => g.remove());
+  }
+  // Reemplaza solo las tarjetas indicadas por su versión recién armada. false si no se pudo (se redibuja todo).
+  function swapCards(keys) {
+    try {
+      const byMovie = groupBy(filtered(), 0);
+      const fk = focusSel(document.activeElement);
+      const swaps = [];
+      for (const key of keys) {
+        const mi = DATA.movies.findIndex((m) => m.id === key);
+        const old = cardOf(key);
+        const list = byMovie.get(mi);
+        if (mi < 0 || !old || !list) return false;
+        swaps.push([old, movieCard([mi, list]), key]);
+      }
+      swaps.forEach(([old, html]) => {
+        const t = document.createElement('template');
+        t.innerHTML = html.trim();
+        old.replaceWith(t.content.firstElementChild);
+      });
+      state.open.forEach(filterRows);
+      writeHash(false);
+      restoreFocus(fk);
+      if (!slideOk()) placeUnderlines();
+      return true;
+    } catch (err) {
+      console.error(err);
+      return false;
+    }
+  }
+  const cardOf = (key) => { const h = document.querySelector(`[data-head="${CSS.escape(key)}"]`); return h && h.closest('.card'); };
 
   // ---------- interacción ----------
   function toast(msg) {
@@ -916,15 +1012,33 @@
     if (rw) {
       const [mid, ci] = rw.dataset.row.split('|');
       const wasOpen = rw.getAttribute('aria-expanded') === 'true';
+      const oldRow = document.querySelector(`[data-rows="${CSS.escape(mid)}"] .cin-row[data-open]`);
+      const oldKey = oldRow && oldRow.querySelector('.row-toggle').dataset.row;
+      const snap = oldRow && snapshotBody(oldRow.querySelector('.row-body'));
+      const y0 = rw.getBoundingClientRect().top;
       state.rowOpen[mid] = wasOpen ? -1 : +ci;
-      safeRender();
-      if (!wasOpen) {
-        const nb = document.querySelector(`[data-row="${CSS.escape(rw.dataset.row)}"]`);
-        if (nb) {
-          const r = nb.getBoundingClientRect();
-          if (r.top < 70 || r.bottom > innerHeight) nb.scrollIntoView({ block: 'start' });
+      // Camino rápido: solo se tocan las dos filas involucradas, sin redibujar la lista entera.
+      const sec = (k) => { const b = document.querySelector(`[data-row="${CSS.escape(k)}"]`); return b && b.closest('.cin-row'); };
+      const newRow = rw.closest('.cin-row');
+      let list = null;
+      if (!wasOpen && newRow) list = filtered().filter((s) => DATA.movies[s[0]].id === mid && s[1] === +ci);
+      if (newRow && (wasOpen || (list && list.length))) {
+        const setOpen = (row, on) => {
+          row.toggleAttribute('data-open', on);
+          row.querySelector('.row-toggle').setAttribute('aria-expanded', String(on));
+          const b = row.querySelector('.row-body');
+          if (!on && b) b.remove();
+        };
+        if (oldRow) setOpen(oldRow, false);
+        if (!wasOpen) {
+          setOpen(newRow, true);
+          const cin = DATA.cinemas[+ci];
+          newRow.querySelector('.row-h').insertAdjacentHTML('afterend', `<div class="row-body" id="r-${esc(mid)}-${ci}"><div class="row-links">${cinLinks(cin)}</div>${groupedTimes(list)}</div>`);
         }
-      }
+      } else safeRender();
+      if (snap && oldKey) { const s = sec(oldKey); slideClose(snap, s && s.querySelector('.row-h')); }
+      if (!wasOpen) { const s = sec(rw.dataset.row); slideOpen(s && s.querySelector('.row-body')); }
+      holdAnchor(() => document.querySelector(`[data-row="${CSS.escape(rw.dataset.row)}"]`), y0);
       return;
     }
     const g = e.target.closest('[data-goto]');
@@ -934,6 +1048,10 @@
     if (!t) return;
     const d = t.dataset;
     let reveal = null;
+    const closing = []; // cuerpos de tarjetas que se cierran con este clic
+    let newKey = null; // tarjeta que se abre con este clic
+    let anchor = null; // cabecera tocada: se mantiene quieta en pantalla
+    let fast = false; // solo cambian tarjetas de película: se reemplazan esas, no toda la lista
     const inSheet = !!t.closest('#sheet');
     if (d.day) {
       state.day = d.day;
@@ -960,6 +1078,12 @@
     else if (d.more) state.moreRows.add(d.more);
     else if (d.toggle || d.head) {
       const k = d.toggle || d.head;
+      fast = state.view === 'movies' && !inSheet && !k.startsWith('c-');
+      const isCk = (x) => x.startsWith('c-');
+      const oldKeys = [...state.open].filter((x) => isCk(x) === isCk(k));
+      oldKeys.forEach((x) => { const c = cardOf(x); if (c) closing.push({ key: x, snap: snapshotBody(c.querySelector(':scope > .card-body')) }); });
+      newKey = state.open.has(k) ? null : k;
+      if (!t.classList.contains('pin-bar')) { const he = document.querySelector(`[data-head="${CSS.escape(k)}"]`); if (he) anchor = { k, y0: he.getBoundingClientRect().top }; }
       // Una tarjeta abierta a la vez por vista: abrir una cierra la otra.
       if (state.open.has(k)) {
         state.open.delete(k);
@@ -969,7 +1093,6 @@
         const isC = (x) => x.startsWith('c-');
         [...state.open].forEach((x) => { if (isC(x) === isC(k)) state.open.delete(x); });
         state.open.add(k);
-        reveal = k;
       }
     } else if (d.share) return share(d.share);
     else if (d.drop) {
@@ -1009,12 +1132,17 @@
       NOW = nowAR();
       renderSheet();
     }
-    safeRender();
+    if (!(fast && swapCards([...closing.map((c) => c.key), newKey].filter(Boolean)))) safeRender();
+    closing.forEach(({ key, snap }) => { const c = cardOf(key); slideClose(snap, c && c.querySelector('.card-head')); });
+    if (newKey) { const c = cardOf(newKey); slideOpen(c && c.querySelector(':scope > .card-body')); }
+    if (anchor) holdAnchor(() => document.querySelector(`[data-head="${CSS.escape(anchor.k)}"]`), anchor.y0);
     if (reveal) {
-      // Al cerrarse la tarjeta anterior el contenido sube: dejamos la nueva a la vista.
-      const h = document.querySelector(`[data-head="${CSS.escape(reveal)}"]`);
-      const c = h && h.closest('.card');
-      if (c && c.getBoundingClientRect().top < 80) c.scrollIntoView({ block: 'start' });
+      // Cerrada desde la barra fija: con la animación terminada, se vuelve a su cabecera.
+      setTimeout(() => {
+        const h = document.querySelector(`[data-head="${CSS.escape(reveal)}"]`);
+        const c = h && h.closest('.card');
+        if (c && c.getBoundingClientRect().top < 80) c.scrollIntoView({ block: 'start', behavior: slideOk() ? 'smooth' : 'auto' });
+      }, slideOk() ? SLIDE_MS + 30 : 0);
     }
   });
   $('#sheet').addEventListener('click', (e) => {
@@ -1153,20 +1281,33 @@
   syncCompact();
   // Barra fija de la película abierta: aparece cuando su cabecera ya salió de pantalla.
   let pinRaf = 0;
+  const pinnedNow = new Set(); // películas cuya barra estaba fija antes de volver a dibujar la lista
   function updatePins() {
     pinRaf = 0;
     const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctrl-h')) || 0;
+    const seen = new Set();
     document.querySelectorAll('.card[data-open] .pin-bar').forEach((b) => {
       const head = b.closest('.card').querySelector('.card-head');
+      const id = head.dataset.head;
       const on = head.getBoundingClientRect().bottom < top + 8;
-      b.classList.toggle('pinned', on);
+      // Al redibujar la lista la barra es un elemento nuevo: si ya estaba fija, vuelve fija y sin animar (evita el destello).
+      if (on && !b.classList.contains('pinned') && pinnedNow.has(id)) {
+        b.style.transition = 'none';
+        b.classList.add('pinned');
+        b.offsetHeight;
+        requestAnimationFrame(() => { b.style.transition = ''; });
+      } else b.classList.toggle('pinned', on);
       b.tabIndex = on ? 0 : -1;
+      if (on) seen.add(id);
     });
+    pinnedNow.clear();
+    seen.forEach((id) => pinnedNow.add(id));
   }
   const queuePins = () => { if (!pinRaf) pinRaf = requestAnimationFrame(updatePins); };
   window.addEventListener('scroll', queuePins, { passive: true });
   window.addEventListener('resize', queuePins);
-  new MutationObserver(queuePins).observe($('#list'), { childList: true });
+  // Tras redibujar, antes de pintar: la barra no llega a mostrarse apagada ni a hacer fundido.
+  new MutationObserver(updatePins).observe($('#list'), { childList: true });
   $('#filters').addEventListener('scroll', updateMore, { passive: true });
   window.addEventListener('resize', () => {
     updateMore();
@@ -1174,7 +1315,7 @@
   });
 
   // Los saltos de línea cambian con el ancho y cuando llega la tipografía.
-  new ResizeObserver(placeUnderlines).observe($('#list'));
+  new ResizeObserver(() => { if (!sliding) placeUnderlines(); }).observe($('#list'));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeUnderlines);
 
   // ---------- carga ----------
