@@ -1489,5 +1489,150 @@
   }, 60000);
 
   load();
+
+  // Pantalla de inicio: se muestra siempre; mientras tanto la cartelera ya se carga atrás. El botón (o Enter/Esc) entra.
+  (() => {
+    const intro = $('#intro');
+    if (!intro) return;
+    const cta = $('#intro-cta');
+    // Las dos frases se escriben letra por letra (cada letra, un <span> con su demora).
+    intro.querySelectorAll('.l1, .l2 span').forEach((el) => {
+      el.innerHTML = [...el.textContent].map((ch, i) => `<span class="ch" style="--i:${i}">${ch === ' ' ? ' ' : esc(ch)}</span>`).join('');
+    });
+    const still = INERT_SEL.map((x) => $(x)).filter(Boolean);
+    document.body.classList.add('lock');
+    still.forEach((el) => { el.inert = true; });
+    intro.focus({ preventScroll: true });
+    // Fluido: una simulación chica (Stam, "stable fluids") donde el mouse empuja el líquido y le deja tinta ámbar. La tinta se disuelve
+    // despacio, así que el movimiento sigue un rato después de soltar. Corre en una grilla de baja resolución que el canvas estira suave.
+    const cv = intro.querySelector('.intro-fluid');
+    if (cv && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const ctx = cv.getContext('2d');
+      let NX = 0, NY = 0, W = 0, K = 1, u, v, u0, v0, d, d0, img, sim, sctx;
+      const IX = (i, j) => i + W * j;
+      const setup = () => {
+        NX = Math.max(24, Math.min(180, Math.round(innerWidth / 6)));
+        NY = Math.max(24, Math.min(180, Math.round(innerHeight / 6)));
+        W = NX + 2;
+        const n = W * (NY + 2);
+        u = new Float32Array(n); v = new Float32Array(n); u0 = new Float32Array(n); v0 = new Float32Array(n);
+        d = new Float32Array(n); d0 = new Float32Array(n);
+        K = (9 * NX) / innerWidth; // el radio y el paso de las salpicaduras se miden en píxeles, no en celdas
+        // Se simula en grilla chica pero se dibuja a media resolución con suavizado de calidad: sin pixelado.
+        cv.width = Math.round(innerWidth / 2); cv.height = Math.round(innerHeight / 2);
+        sim = document.createElement('canvas'); sim.width = NX; sim.height = NY;
+        sctx = sim.getContext('2d');
+        img = sctx.createImageData(NX, NY);
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      };
+      const bounds = (b, x) => {
+        for (let i = 1; i <= NX; i++) { x[IX(i, 0)] = b === 2 ? -x[IX(i, 1)] : x[IX(i, 1)]; x[IX(i, NY + 1)] = b === 2 ? -x[IX(i, NY)] : x[IX(i, NY)]; }
+        for (let j = 1; j <= NY; j++) { x[IX(0, j)] = b === 1 ? -x[IX(1, j)] : x[IX(1, j)]; x[IX(NX + 1, j)] = b === 1 ? -x[IX(NX, j)] : x[IX(NX, j)]; }
+      };
+      const advect = (b, dst, src, uu, vv, dt) => {
+        const dx = dt * NX, dy = dt * NY;
+        for (let j = 1; j <= NY; j++) for (let i = 1; i <= NX; i++) {
+          let x = i - dx * uu[IX(i, j)], y = j - dy * vv[IX(i, j)];
+          x = Math.max(0.5, Math.min(NX + 0.5, x)); y = Math.max(0.5, Math.min(NY + 0.5, y));
+          const i0 = x | 0, j0 = y | 0, s1 = x - i0, s0 = 1 - s1, t1 = y - j0, t0 = 1 - t1;
+          dst[IX(i, j)] = s0 * (t0 * src[IX(i0, j0)] + t1 * src[IX(i0, j0 + 1)]) + s1 * (t0 * src[IX(i0 + 1, j0)] + t1 * src[IX(i0 + 1, j0 + 1)]);
+        }
+        bounds(b, dst);
+      };
+      const project = (uu, vv, p, div) => {
+        const h = 1 / Math.max(NX, NY);
+        for (let j = 1; j <= NY; j++) for (let i = 1; i <= NX; i++) {
+          div[IX(i, j)] = -0.5 * h * (uu[IX(i + 1, j)] - uu[IX(i - 1, j)] + vv[IX(i, j + 1)] - vv[IX(i, j - 1)]);
+          p[IX(i, j)] = 0;
+        }
+        bounds(0, div); bounds(0, p);
+        for (let k = 0; k < 14; k++) {
+          for (let j = 1; j <= NY; j++) for (let i = 1; i <= NX; i++) p[IX(i, j)] = (div[IX(i, j)] + p[IX(i - 1, j)] + p[IX(i + 1, j)] + p[IX(i, j - 1)] + p[IX(i, j + 1)]) / 4;
+          bounds(0, p);
+        }
+        for (let j = 1; j <= NY; j++) for (let i = 1; i <= NX; i++) {
+          uu[IX(i, j)] -= 0.5 * (p[IX(i + 1, j)] - p[IX(i - 1, j)]) / h;
+          vv[IX(i, j)] -= 0.5 * (p[IX(i, j + 1)] - p[IX(i, j - 1)]) / h;
+        }
+        bounds(1, uu); bounds(2, vv);
+      };
+      let raf = 0, prevT = 0, last = null, quiet = false;
+      const step = (dt, decay) => {
+        advect(1, u0, u, u, v, dt); advect(2, v0, v, u, v, dt);
+        [u, u0] = [u0, u]; [v, v0] = [v0, v];
+        project(u, v, u0, v0);
+        advect(0, d0, d, u, v, dt);
+        [d, d0] = [d0, d];
+        let max = 0;
+        for (let k = 0; k < d.length; k++) {
+          d[k] *= decay; u[k] *= 0.992; v[k] *= 0.992;
+          if (d[k] > max) max = d[k];
+        }
+        return max;
+      };
+      const paint = () => {
+        const px = img.data;
+        for (let j = 1; j <= NY; j++) for (let i = 1; i <= NX; i++) {
+          const dd = d[IX(i, j)], o = ((j - 1) * NX + (i - 1)) * 4;
+          const a = 1 - Math.exp(-1.5 * dd); // tinta -> opacidad, sin cortes
+          const hot = Math.min(1, dd * 0.4); // el centro apenas se aclara
+          // mismos tonos ámbar pero bien oscuros y de baja opacidad: se insinúa, no brilla
+          px[o] = 150 + 34 * hot; px[o + 1] = 88 + 34 * hot; px[o + 2] = 24 + 16 * hot; px[o + 3] = Math.min(105, a * 140);
+        }
+        sctx.putImageData(img, 0, 0);
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(sim, 0, 0, cv.width, cv.height);
+      };
+      const frame = (t) => {
+        const dtMs = Math.min(40, t - (prevT || t - 16));
+        prevT = t;
+        // La tinta se disuelve de a poco (vida media de ~1 s) y el tiempo manda: igual de lenta en cualquier pantalla.
+        const max = step(0.12 * (dtMs / 16), Math.pow(0.988, dtMs / 16));
+        paint();
+        if (max < 0.004 && quiet) { ctx.clearRect(0, 0, cv.width, cv.height); raf = 0; prevT = 0; return; }
+        raf = requestAnimationFrame(frame);
+      };
+      setup();
+      addEventListener('resize', () => { setup(); });
+      const splat = (cx, cy, vx, vy, amount) => {
+        const r = 3.2 * K;
+        for (let j = Math.max(1, Math.floor(cy - r * 2)); j <= Math.min(NY, Math.ceil(cy + r * 2)); j++) for (let i = Math.max(1, Math.floor(cx - r * 2)); i <= Math.min(NX, Math.ceil(cx + r * 2)); i++) {
+          const g = Math.exp(-(((i - cx) ** 2 + (j - cy) ** 2) / (r * r)));
+          d[IX(i, j)] += amount * g;
+          u[IX(i, j)] += vx * g; v[IX(i, j)] += vy * g;
+        }
+      };
+      intro.addEventListener('pointermove', (e) => {
+        const cx = (e.clientX / innerWidth) * NX, cy = (e.clientY / innerHeight) * NY;
+        if (last) {
+          const dx = cx - last.x, dy = cy - last.y, sp = Math.hypot(dx, dy);
+          const n = Math.max(1, Math.ceil(sp / (1.5 * K)));
+          for (let k = 1; k <= n; k++) splat(last.x + (dx * k) / n, last.y + (dy * k) / n, (dx / NX) * 9, (dy / NY) * 9, Math.min(0.55, 0.12 + sp * 0.05));
+        }
+        last = { x: cx, y: cy };
+        quiet = false;
+        clearTimeout(frame.q);
+        frame.q = setTimeout(() => { quiet = true; }, 250);
+        if (!raf) raf = requestAnimationFrame(frame);
+      });
+      intro.addEventListener('pointerleave', () => { last = null; quiet = true; });
+    }
+    const skip = () => { intro.classList.add('skip'); cta.focus({ preventScroll: true }); };
+    const enter = () => {
+      if (intro.classList.contains('leaving')) return;
+      intro.classList.add('leaving');
+      document.body.classList.remove('lock');
+      still.forEach((el) => { el.inert = false; });
+      setTimeout(() => intro.remove(), 600);
+    };
+    intro.addEventListener('click', (e) => { if (e.target.closest('#intro-cta')) enter(); else skip(); });
+    cta.addEventListener('animationend', (e) => { if (e.animationName === 'i-rise') cta.focus({ preventScroll: true }); });
+    document.addEventListener('keydown', (e) => {
+      if (!document.body.contains(intro) || intro.classList.contains('leaving')) return;
+      if (e.key === 'Escape') enter();
+      else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement === intro) { e.preventDefault(); skip(); }
+    });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) cta.focus({ preventScroll: true });
+  })();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
