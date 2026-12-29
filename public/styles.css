@@ -33,9 +33,10 @@
   --accent-ink: #1a1206;
   --danger: #ff6b5b;
   --ok: #7fd18b;
-  --velvet: #2e2118; /* banner: marrón cálido de la familia del ámbar y del fondo */
+  --velvet: #271c14; /* banner: marrón cálido de la familia del ámbar y del fondo */
   --velvet-hi: #43301f;
   --velvet-lo: #1c140e;
+  --velvet-edge: color-mix(in srgb, var(--bg) 90%, var(--velvet)); /* los bordes del banner casi se funden con el fondo */
   --radius: 12px;
   --tap: 44px;
   --ctrl-h: 0px;
@@ -70,7 +71,7 @@ a { color: inherit; }
   position: relative;
   margin-bottom: 10px;
   padding: calc(env(safe-area-inset-top) + 12px) var(--side) 12px;
-  background: var(--velvet);
+  background: linear-gradient(90deg, var(--velvet-edge) 0%, var(--velvet) 34%, var(--velvet) 66%, var(--velvet-edge) 100%);
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'brand stamp' 'status status';
   align-items: center; gap: 12px 12px;
 }
@@ -94,7 +95,7 @@ a { color: inherit; }
 }
 /* Sello de actualización: entrada de cine en el rojo de la flor, letras claras; el punto y el troquel son huecos que dejan ver el banner; punto "en vivo" y troquel */
 .updated {
-  --r: 5px; --ink: var(--accent-ink); --hole: var(--velvet); flex: none; margin: 0; padding: 7px 18px 7px 14px; display: inline-flex; align-items: center; gap: 10px;
+  --r: 5px; --ink: var(--accent-ink); --hole: var(--velvet-edge); flex: none; margin: 0; padding: 7px 18px 7px 14px; display: inline-flex; align-items: center; gap: 10px;
   border: 0; cursor: pointer; text-align: left; background: var(--accent); /* el ámbar de resalte de la página, como la flor del isotipo */ color: var(--ink);
   font-family: var(--display); line-height: 1; text-transform: uppercase;
   transform: rotate(-2deg); transition: transform .18s cubic-bezier(.22, 1, .36, 1);
@@ -170,7 +171,7 @@ a { color: inherit; }
 /* Versión reducida al hacer scroll: buscador y días, sin fechas largas, leyenda ni chips.
    Todo se anima con la misma curva y duración, así la altura total del flujo no se mueve a tirones. */
 .controls, .controls .searchbar, .controls .search, .controls .filter-btn, .controls .day, .controls .day small,
-.controls .day-dot, .controls .days-legend, .controls .filters, .controls::after {
+.controls .day-dot, .controls .day-q, .controls .days-legend, .controls::after {
   transition-duration: .32s; transition-timing-function: cubic-bezier(.22, 1, .36, 1);
 }
 .controls { transition-property: padding-top, margin-bottom; }
@@ -179,9 +180,8 @@ a { color: inherit; }
 .controls .filter-btn { transition-property: height; }
 .controls .day { transition-property: min-height, padding, border-radius, background-color, border-color; }
 .controls .day small { max-height: 1.6em; transition-property: max-height, opacity; }
-.controls .day-dot { transition-property: opacity; }
+.controls .day-dot, .controls .day-q { transition-property: opacity; }
 .controls .days-legend { max-height: 40px; overflow: hidden; transition-property: max-height, margin-top, opacity; }
-.controls .filters { max-height: 52px; transition-property: max-height, margin-top, opacity; }
 .controls::after { transition-property: margin-top; }
 .controls.compact { padding-top: 6px; }
 .controls.compact .searchbar { margin-bottom: 8px; }
@@ -189,8 +189,8 @@ a { color: inherit; }
 .controls.compact .filter-btn { height: 36px; }
 .controls.compact .day { min-height: 34px; padding: 2px; border-radius: 8px; }
 .controls.compact .day small { max-height: 0; opacity: 0; visibility: hidden; transition-property: max-height, opacity, visibility; transition-delay: 0s, 0s, .32s; }
-.controls.compact .day-dot { opacity: 0; }
-.controls.compact .days-legend, .controls.compact .filters { max-height: 0; margin-top: 0; opacity: 0; visibility: hidden; transition-property: max-height, margin-top, opacity, visibility; transition-delay: 0s, 0s, 0s, .32s; }
+.controls.compact .day-dot, .controls.compact .day-q { opacity: 0; }
+.controls.compact .days-legend { max-height: 0; margin-top: 0; opacity: 0; visibility: hidden; transition-property: max-height, margin-top, opacity, visibility; transition-delay: 0s, 0s, 0s, .32s; }
 .controls.compact::after { margin-top: 8px; }
 /* Medición instantánea (la usa el script para calcular la altura de cada versión) */
 .controls.measuring, .controls.measuring * , .controls.measuring::after { transition: none !important; }
@@ -251,6 +251,22 @@ a { color: inherit; }
 .day.no-shows .day-dot, .day-dot.hollow { background: none; box-shadow: inset 0 0 0 1.5px var(--faint); }
 .day[aria-pressed='true'] .day-dot { background: var(--accent-ink); box-shadow: none; }
 .day[aria-pressed='true'].no-shows .day-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+/* Signo de pregunta: cartelera parcial. Ámbar sobre el día; al elegirlo se invierte (tinta sobre ámbar) */
+.day-q {
+  position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 50%; display: grid; place-items: center;
+  font: 800 9px/1 var(--display, sans-serif); font-style: normal; color: var(--accent-ink); background: var(--accent);
+}
+.day[aria-pressed='true'] .day-q { color: var(--accent); background: var(--accent-ink); }
+.daytip {
+  position: fixed; z-index: 40; width: 210px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); color: var(--muted);
+  border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font-size: 12.5px; line-height: 1.4; pointer-events: none;
+}
+.daytip[hidden] { display: none; }
+.daytip b { display: block; margin-bottom: 2px; color: var(--accent); font-size: 13px; }
+.daytip::before {
+  content: ''; position: absolute; top: -5px; left: var(--ax, 50%); width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
+  background: var(--surface-2); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
+}
 .days-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 12px; color: var(--muted); }
 .days-legend:not(:empty) { margin-top: 6px; }
 .days-legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -258,17 +274,6 @@ a { color: inherit; }
 @media (max-width: 520px) {
   .day .full { display: none; }
   .day .short { display: inline; }
-}
-
-.filters {
-  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
-  margin: 8px calc(-1 * var(--side)) 0; padding: 0 var(--side);
-}
-.filters::-webkit-scrollbar { display: none; }
-/* Si hay más chips a la derecha, se nota: el borde se desvanece */
-.filters[data-more] {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
-          mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
 }
 
 .chip {
@@ -486,14 +491,25 @@ main { padding: 20px var(--side) 24px; }
 .ghost svg { width: 14px; height: 14px; fill: currentColor; }
 
 /* ---------- footer ---------- */
-.foot { position: relative; margin: 24px 0 0; padding: 22px var(--side) calc(env(safe-area-inset-bottom) + 28px); font-size: 12px; color: var(--faint); }
+.foot { position: relative; margin: 40px 0 0; padding: 36px var(--side) calc(env(safe-area-inset-bottom) + 28px); font-size: 12px; color: var(--faint); }
 .foot::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 10px; background: var(--strip); border-radius: 2px; }
-.foot p { margin: 6px 0; max-width: 56ch; }
-.legend { margin: 12px 0 0; max-width: 56ch; }
-.legend dt { display: inline; color: var(--muted); font-weight: 700; }
-.legend dt::after { content: ': '; }
-.legend dd { display: inline; margin: 0; }
-.legend dd::after { content: ''; display: block; height: 4px; }
+/* Dos bloques con nombre: de dónde salen los horarios (lectura) y qué significa cada etiqueta (consulta) */
+.foot-sec { max-width: 60ch; }
+.foot-sec + .foot-sec { margin-top: 28px; }
+@media (min-width: 900px) {
+  .foot { display: grid; grid-template-columns: repeat(2, minmax(0, 60ch)); gap: 0 56px; }
+  .foot-sec + .foot-sec { margin-top: 0; }
+}
+.foot h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-family: var(--display); font-size: 16px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.foot h3::after { content: ''; flex: 1; border-top: 2px dotted var(--line); }
+.foot p { margin: 0 0 10px; max-width: 60ch; line-height: 1.5; }
+.foot p:last-child { margin-bottom: 0; }
+/* Leyenda: la etiqueta a la izquierda, su significado a la derecha, un hilo entre filas */
+.legend { margin: 0; max-width: 60ch; }
+.legend > div { display: grid; grid-template-columns: minmax(104px, 34%) 1fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.legend > div:first-child { border-top: 0; padding-top: 2px; }
+.legend dt { color: var(--muted); font-weight: 700; line-height: 1.35; }
+.legend dd { margin: 0; line-height: 1.4; }
 
 /* ---------- hoja de filtros: tu entrada se arma a medida que elegís ---------- */
 .sheet { position: fixed; inset: 0; z-index: 30; background: rgba(9, 8, 7, 0.66); display: flex; align-items: center; justify-content: center; padding: 16px; animation: sheet-fade .22s ease-out; }
@@ -514,15 +530,15 @@ main { padding: 20px var(--side) 24px; }
 .sheet-head h2 { margin: 0; font-family: var(--display); font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); }
 .sheet-head h2:focus { outline: 0; }
 .sheet-head .link { color: var(--accent); }
-.group { margin-top: 22px; }
-.group:first-of-type { margin-top: 22px; }
+.group { margin-top: 16px; }
+.group:first-of-type { margin-top: 16px; }
 /* Cada grupo es un renglón de la entrada: nombre, guías punteadas y las opciones debajo */
-.group h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-family: var(--display); font-size: 19px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--text); font-weight: 700; }
+.group h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-family: var(--display); font-size: 18px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--text); font-weight: 700; }
 .group h3::after { content: ''; flex: 1; border-top: 2px dotted var(--line); }
-.group .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.group .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Opciones: entradas con muescas a los costados (sin borde: la muesca lo cortaría) */
 .sheet .chip {
-  --r: 5px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text);
+  --r: 5px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text);
   -webkit-mask: radial-gradient(circle var(--r) at 0 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) right / 51% 100% no-repeat;
           mask: radial-gradient(circle var(--r) at 0 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) right / 51% 100% no-repeat;
 }
@@ -534,7 +550,7 @@ main { padding: 20px var(--side) 24px; }
 .sheet .chip[aria-pressed='true']:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ink); }
 /* Botón final: liso, sin muescas; el número de funciones al frente */
 .primary {
-  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; margin-top: 26px; border: 0; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 20px; border: 0; border-radius: 12px;
   background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 15px;
 }
 .primary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
@@ -577,7 +593,6 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
 .show-all { margin-top: 8px; padding: 0 16px; justify-content: center; line-height: 1.2; }
 .also { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .also .ghost { min-height: 36px; padding: 0 12px; font-size: 13px; }
-.filters .grp-lab { flex: none; align-self: center; margin: 0 2px 0 6px; font-size: 13px; color: var(--faint); }
 .offline-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; }
 
 /* Tarjeta de película: horas y género en blanco, cantidad de cines más discreta */

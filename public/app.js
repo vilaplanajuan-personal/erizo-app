@@ -236,7 +236,6 @@
       state.day = leftToday || !days[1] ? days[0] || today : days[1];
     }
     if (!days.includes(state.day)) state.day = days[0] || today;
-    let anyPartial = false;
     let anyEmpty = false;
     $('#days').style.setProperty('--n', Math.max(days.length, 1));
     $('#days').innerHTML = days
@@ -245,15 +244,13 @@
         const empty = !withShows.has(d);
         const partial = !empty && DATA.coverage && DATA.coverage[d];
         if (empty) anyEmpty = true;
-        if (partial) anyPartial = true;
         const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
         // En pantallas angostas: nombre corto ("Jue").
         const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
-        return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${flag ? '<i class="day-dot" aria-hidden="true"></i>' : ''}</button>`;
+        return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${empty ? '<i class="day-dot" aria-hidden="true"></i>' : partial ? '<i class="day-q" aria-hidden="true">?</i>' : ''}</button>`;
       })
       .join('');
     $('#days-legend').innerHTML =
-      (anyPartial ? '<span><i class="day-dot lg" aria-hidden="true"></i>Cartelera parcial</span>' : '') +
       (anyEmpty ? '<span><i class="day-dot lg hollow" aria-hidden="true"></i>Sin horarios</span>' : '');
   }
 
@@ -277,23 +274,12 @@
 
   function renderFilters() {
     const n = activeFilterCount();
-    const zones = ZONE_ORDER.filter((z) => DATA.cinemas.some((c) => c.zone === z));
     const fb = $('#filter-btn');
     fb.dataset.active = String(n > 0);
     fb.setAttribute('aria-label', n ? `Filtros, ${n} ${n === 1 ? 'activo' : 'activos'}` : 'Filtros');
     const badge = $('#filter-n');
     badge.hidden = n === 0;
     badge.textContent = n || '';
-    const el = $('#filters');
-    el.innerHTML = [
-      ...zones.map((z) => `<button class="chip" data-zone="${z}" aria-pressed="${state.zones.has(z)}" aria-label="${z === 'CABA' ? 'CABA' : 'Zona ' + z}">${z}</button>`),
-      hasFilters() ? `<button class="chip clear" data-act="clear" aria-label="Limpiar todos los filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z"/></svg>Limpiar</button>` : '',
-    ].join('');
-    updateMore();
-  }
-  function updateMore() {
-    const el = $('#filters');
-    el.toggleAttribute('data-more', el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
   }
 
   function renderSheet() {
@@ -305,7 +291,9 @@
       const off = n === 0 && !on && !always;
       return `<button class="chip" ${attr}="${esc(val)}" aria-pressed="${on}"${off ? ' disabled title="Sin funciones con esta opción"' : ''}>${esc(label)}<small class="cnt">${n}</small></button>`;
     };
+    const zones = ZONE_ORDER.filter((z) => DATA.cinemas.some((c) => c.zone === z));
     $('#sheet-body').innerHTML = `
+      <div class="group" role="group" aria-labelledby="g-zone"><h3 id="g-zone">Zona</h3><div class="opts">${zones.map((z) => opt('data-zone', z, z, state.zones.has(z), cnt({ zones: new Set([z]) }))).join('')}</div></div>
       <div class="group" role="group" aria-labelledby="g-chain"><h3 id="g-chain">Cadena</h3><div class="opts">${chains.map((c) => opt('data-chain', c, c, state.chains.has(c), cnt({ chains: new Set([c]) }))).join('')}</div></div>
       <div class="group" role="group" aria-labelledby="g-fmt"><h3 id="g-fmt">Formato</h3><div class="opts">${FMT_OPTS.map(([v, l]) => opt('data-fmt', v, l, state.fmt === v, cnt({ fmt: v }), v === '')).join('')}</div></div>
       <div class="group" role="group" aria-labelledby="g-from"><h3 id="g-from">Horario</h3><div class="opts">${FROM_OPTS.map(([v, l]) => opt('data-from', v, l, state.from === v, cnt({ from: v }), v === '')).join('')}</div></div>
@@ -765,17 +753,23 @@
   function renderFoot() {
     renderStatus();
     $('#foot').innerHTML = `
-      <p>Horarios tomados de los sitios oficiales de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex. Pueden cambiar: confirmá en la página de compra.
-      En Cinemark el link abre la película en ese cine, ese día y esa versión, y ahí tocás el horario: su sitio no permite abrir una función ya elegida. En el resto, el link abre esa función.
-      Solo Cinemark publica butacas disponibles; se actualizan cada 30 minutos entre las 10 y las 23 h.</p>
-      <dl class="legend">
-        <dt>Punto en un día</dt><dd>cartelera parcial (lleno) o sin horarios (vacío): alguna cadena todavía no cargó ese día.</dd>
-        <dt>3 horarios o menos</dt><dd>la película tiene muy pocas funciones ese día.</dd>
-        <dt>Quedan N</dt><dd>butacas libres en esa función: son 20 o menos.</dd>
-        <dt>Empieza en N min</dt><dd>arranca en 15 minutos o menos.</dd>
-        <dt>Trasnoche</dt><dd>función entre las 0 y las 5 h.</dd>
-        <dt>Sin datos nuevos</dt><dd>el sitio del cine no respondió y se muestran sus últimos horarios conocidos.</dd>
-      </dl>`;
+      <section class="foot-sec" aria-labelledby="f-src">
+        <h3 id="f-src">De dónde salen</h3>
+        <p>Horarios tomados de los sitios oficiales de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex. Pueden cambiar: confirmá en la página de compra.</p>
+        <p>En Cinemark el link abre la película en ese cine, ese día y esa versión, y ahí tocás el horario: su sitio no permite abrir una función ya elegida. En el resto, el link abre esa función.</p>
+        <p>Solo Cinemark publica butacas disponibles; se actualizan cada 30 minutos entre las 10 y las 23 h.</p>
+      </section>
+      <section class="foot-sec" aria-labelledby="f-leg">
+        <h3 id="f-leg">Qué significa</h3>
+        <dl class="legend">
+          <div><dt>? en un día</dt><dd>cartelera parcial: alguna cadena todavía no cargó ese día. Un círculo vacío es un día sin horarios.</dd></div>
+          <div><dt>3 horarios o menos</dt><dd>la película tiene muy pocas funciones ese día.</dd></div>
+          <div><dt>Quedan N</dt><dd>butacas libres en esa función: son 20 o menos.</dd></div>
+          <div><dt>Empieza en N min</dt><dd>arranca en 15 minutos o menos.</dd></div>
+          <div><dt>Trasnoche</dt><dd>función entre las 0 y las 5 h.</dd></div>
+          <div><dt>Sin datos nuevos</dt><dd>el sitio del cine no respondió y se muestran sus últimos horarios conocidos.</dd></div>
+        </dl>
+      </section>`;
   }
 
   function render() {
@@ -818,6 +812,29 @@
       $('#list').innerHTML = '<div class="empty"><b>No se pudo mostrar la cartelera</b><p>Algo falló al armar la lista.</p><div class="empty-actions"><button class="ghost" data-act="retry">Reintentar</button></div></div>';
     }
   }
+  // Globo del signo "?" de un día con cartelera parcial: al apuntarlo (o enfocarlo con teclado) explica qué significa.
+  const dayTip = document.createElement('div');
+  dayTip.className = 'daytip';
+  dayTip.hidden = true;
+  dayTip.setAttribute('aria-hidden', 'true');
+  dayTip.innerHTML = '<b>Cartelera parcial</b>Alguna cadena todavía no cargó este día. Entrá para ver el detalle.';
+  document.body.append(dayTip);
+  function showDayTip(btn) {
+    dayTip.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const w = dayTip.offsetWidth;
+    const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    dayTip.style.left = left + 'px';
+    dayTip.style.top = r.bottom + 8 + 'px';
+    dayTip.style.setProperty('--ax', r.left + r.width / 2 - left + 'px');
+  }
+  const hideDayTip = () => { dayTip.hidden = true; };
+  const partialDay = (e) => e.target.closest && e.target.closest('.day.partial');
+  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const b = partialDay(e); if (b) showDayTip(b); });
+  document.addEventListener('pointerout', (e) => { if (partialDay(e)) hideDayTip(); });
+  document.addEventListener('focusin', (e) => { const b = partialDay(e); if (b && b.matches(':focus-visible')) showDayTip(b); });
+  document.addEventListener('focusout', (e) => { if (partialDay(e)) hideDayTip(); });
+  window.addEventListener('scroll', hideDayTip, { passive: true });
   // Abrir y cerrar acordeones con un deslizamiento: la lista se redibuja, así que el cuerpo que se abre crece desde 0 y
   // el que se cierra se repone como "fantasma" que se encoge hasta desaparecer. Sin fundido: solo altura.
   const SLIDE_MS = 480;
@@ -1308,9 +1325,7 @@
   window.addEventListener('resize', queuePins);
   // Tras redibujar, antes de pintar: la barra no llega a mostrarse apagada ni a hacer fundido.
   new MutationObserver(updatePins).observe($('#list'), { childList: true });
-  $('#filters').addEventListener('scroll', updateMore, { passive: true });
   window.addEventListener('resize', () => {
-    updateMore();
     setCtrlH();
   });
 
