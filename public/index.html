@@ -17,6 +17,20 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- Pantalla de inicio: el nombre, las dos frases (la segunda con un resaltado) y, al final, el iso arriba y el botón abajo; el mouse deja un fluido ámbar. El botón entra a la cartelera (que ya se está cargando atrás) -->
+  <div class="intro" id="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title" tabindex="-1">
+    <h2 class="sr" id="intro-title">Erizo, todos los cines en una sola cartelera. Es un hijo de puta. Es un genio.</h2>
+    <canvas class="intro-fluid" aria-hidden="true"></canvas>
+    <div class="intro-body">
+      <span class="intro-iso" aria-hidden="true"></span>
+      <p class="intro-word" aria-hidden="true">Erizo</p>
+      <p class="intro-line l1" aria-hidden="true">Es un hijo de p***.</p>
+      <p class="intro-line l2" aria-hidden="true"><span>Es un genio.</span></p>
+      <button class="intro-cta" id="intro-cta" type="button">Meteme bien adentro</button>
+    </div>
+  </div>
+  <noscript><style>.intro{display:none}</style></noscript>
+
   <header class="top">
     <div class="brand">
       <span class="logo" aria-hidden="true"></span>
