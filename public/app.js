@@ -247,13 +247,43 @@
         if (empty) anyEmpty = true;
         const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
         // En pantallas angostas: nombre corto ("Jue").
-        const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
+        const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
         return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}"${partial ? ' data-tip-t="Cartelera parcial" data-tip="Alguna cadena todavía no cargó este día. Entrá para ver el detalle."' : ''} data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${empty ? '<i class="day-dot" aria-hidden="true"></i>' : partial ? '<i class="day-q" aria-hidden="true">?</i>' : ''}</button>`;
       })
       .join('');
     $('#days-legend').innerHTML =
       (anyEmpty ? '<span><i class="day-dot lg hollow" aria-hidden="true"></i>Sin horarios</span>' : '');
+    // En pantallas angostas la fila se desliza de a tres: el elegido queda a la vista y los bordes avisan que hay más.
+    const strip = $('#days');
+    const sel = strip.querySelector('[aria-pressed="true"]');
+    if (sel && strip.scrollWidth > strip.clientWidth) {
+      const want = sel.offsetLeft - (strip.clientWidth - sel.offsetWidth) / 2;
+      strip.scrollTo({ left: Math.max(0, want), behavior: 'instant' });
+    }
+    daysEdges();
   }
+  function daysEdges() { edges($('#days')); }
+  // Filas que se deslizan de lado: un borde difuminado y un chevrón avisan hacia dónde hay más.
+  function edges(sc) {
+    const wrap = sc.parentElement;
+    const max = sc.scrollWidth - sc.clientWidth;
+    wrap.classList.toggle('more-l', sc.scrollLeft > 4);
+    wrap.classList.toggle('more-r', max > 4 && sc.scrollLeft < max - 4);
+  }
+  function edgesAll() {
+    document.querySelectorAll('.xs').forEach((sc) => {
+      if (!sc._seen && sc.children.length) {
+        sc._seen = true; // fila nueva: deja a la vista la opción elegida
+        const p = sc.querySelector('[aria-pressed="true"]');
+        if (p && p !== sc.firstElementChild && sc.scrollWidth > sc.clientWidth) sc.scrollTo({ left: Math.max(0, p.offsetLeft - (sc.clientWidth - p.offsetWidth) / 2), behavior: 'instant' });
+      }
+      edges(sc);
+    });
+  }
+  document.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('xs')) edges(e.target); }, { capture: true, passive: true });
+  addEventListener('resize', edgesAll);
+  let edgesQ = 0;
+  new MutationObserver(() => { if (!edgesQ) edgesQ = requestAnimationFrame(() => { edgesQ = 0; edgesAll(); }); }).observe(document.body, { childList: true, subtree: true });
 
   function activeFilterCount() {
     return state.chains.size + (state.fmt ? 1 : 0) + (state.from ? 1 : 0) + (state.lang ? 1 : 0);

@@ -838,3 +838,33 @@ html.sliding, html.sliding * { overflow-anchor: none; }
 @keyframes i-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 181, 71, .55), 0 0 18px rgba(255, 190, 90, .35); } 70%, 100% { box-shadow: 0 0 0 18px rgba(255, 181, 71, 0), 0 0 30px rgba(255, 190, 90, 0); } }
 @media (prefers-reduced-motion: reduce) { .intro *, .intro { animation: none !important; transition: none !important; } .intro-cta::before { display: none; } }
 @media (max-height: 560px) { .intro-iso { width: 56px; height: 56px; } .intro-line.l2 { font-size: 46px; } .intro-word { margin-bottom: 12px; font-size: 22px; } .intro-cta { margin-top: 16px; min-height: 48px; } }
+
+/* ---------- adaptación móvil ---------- */
+/* Filas que se deslizan de lado (días, cadenas, zonas): borde difuminado y chevrón ámbar hacia donde hay más.
+   El color del difuminado es el del fondo donde vive la fila (--xs-bg). */
+.xs-wrap { position: relative; --xs-bg: var(--bg); }
+.card .xs-wrap { --xs-bg: var(--surface); }
+.xs { position: relative; }
+.xs-wrap::before, .xs-wrap::after {
+  content: ''; position: absolute; z-index: 2; top: 0; bottom: 0; width: 34px; pointer-events: none; opacity: 0; transition: opacity .25s ease-out;
+}
+.xs-wrap::before { left: 0; background: linear-gradient(90deg, var(--xs-bg) 8%, transparent); }
+.xs-wrap::after { right: 0; background: linear-gradient(270deg, var(--xs-bg) 8%, transparent); }
+.xs-wrap.more-l::before, .xs-wrap.more-r::after { opacity: 1; }
+.xs-wrap > i { position: absolute; z-index: 3; top: 50%; width: 9px; height: 9px; margin-top: -5px; pointer-events: none; opacity: 0; transition: opacity .25s ease-out; border: solid var(--accent); border-width: 0 2px 2px 0; }
+.xs-wrap > i.l { left: 8px; transform: rotate(135deg); }
+.xs-wrap > i.r { right: 8px; transform: rotate(-45deg); }
+.xs-wrap.more-l > i.l, .xs-wrap.more-r > i.r { opacity: .9; }
+@media (prefers-reduced-motion: reduce) { .xs-wrap::before, .xs-wrap::after, .xs-wrap > i { transition: none; } }
+/* Días: en pantallas angostas se ven tres y medio y se desliza; el hueco del cuarto asomando es la señal para el dedo. */
+@media (max-width: 719px) {
+  .days {
+    display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+    scrollbar-width: none; padding: 4px 0; margin: -4px 0; /* aire para el aro de "hoy", que respira hacia afuera */
+  }
+  .days::-webkit-scrollbar { display: none; }
+  .days .day { flex: 0 0 calc((100% - 12px) / 3.3); scroll-snap-align: start; }
+  .days .day .full { display: none; }
+  .days .day .short, .days .day .m-full { display: inline; }
+  .days .day .m-abbr { display: none; }
+}
