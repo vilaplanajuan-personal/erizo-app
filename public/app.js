@@ -558,9 +558,9 @@
         if (chainSel && !chainCount.has(chainSel)) chainSel = '';
         const chainChips =
           chainList.length > 1
-            ? `<div class="chain-chips" role="group" aria-label="Cadena"><button class="chip" data-card-chain="${esc(mv.id)}" data-val="" aria-pressed="${chainSel === ''}">Todas</button>${chainList
+            ? `<div class="xs-wrap chain-wrap"><div class="chain-chips xs" role="group" aria-label="Cadena"><button class="chip" data-card-chain="${esc(mv.id)}" data-val="" aria-pressed="${chainSel === ''}">Todas</button>${chainList
                 .map((ch) => `<button class="chip" data-card-chain="${esc(mv.id)}" data-val="${esc(ch)}" aria-pressed="${chainSel === ch}">${chainMark(ch)}${esc(ch)}<small class="cnt">${chainCount.get(ch)}</small></button>`)
-                .join('')}</div>`
+                .join('')}</div><i class="l" aria-hidden="true"></i><i class="r" aria-hidden="true"></i></div>`
             : '';
         const rowsOrder = cinOrder.filter((ci) => !chainSel || DATA.cinemas[ci].chain === chainSel);
         let lastG = null;
@@ -588,7 +588,7 @@
         for (const ci of rowsOrder) zoneCount.set(groupKey(DATA.cinemas[ci]), (zoneCount.get(groupKey(DATA.cinemas[ci])) || 0) + 1);
         const zoneJump =
           zoneCount.size > 1
-            ? `<div class="zone-jump" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div>`
+            ? `<div class="xs-wrap zone-wrap"><div class="zone-jump xs" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div><i class="l" aria-hidden="true"></i><i class="r" aria-hidden="true"></i></div>`
             : '';
         body = `<div class="card-body" id="${bodyId}">
           <div class="card-pin"><button class="pin-bar" data-toggle="${esc(mv.id)}" tabindex="-1" aria-label="Cerrar ${esc(mv.title)}"><span class="pin-ttl">${esc(mv.title)}</span><span class="pin-sub">${nCin} ${nCin === 1 ? 'cine' : 'cines'}</span>${chevron}</button></div>

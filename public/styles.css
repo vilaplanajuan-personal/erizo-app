@@ -856,6 +856,14 @@ html.sliding, html.sliding * { overflow-anchor: none; }
 .xs-wrap > i.r { right: 8px; transform: rotate(-45deg); }
 .xs-wrap.more-l > i.l, .xs-wrap.more-r > i.r { opacity: .9; }
 @media (prefers-reduced-motion: reduce) { .xs-wrap::before, .xs-wrap::after, .xs-wrap > i { transition: none; } }
+/* Cadenas y zonas dentro de la tarjeta: una sola fila que se desliza (antes zonas envolvía) */
+.chain-wrap { margin: 4px -12px 8px; }
+.chain-wrap .chain-chips { margin: 0; }
+.zone-wrap { margin: 0 -12px 16px; }
+.zone-jump.xs { flex-wrap: nowrap; margin: 0; padding: 2px 12px; overflow-x: auto; scrollbar-width: none; }
+.zone-jump.xs::-webkit-scrollbar { display: none; }
+.zone-jump.xs > * { flex: none; }
+
 /* Días: en pantallas angostas se ven tres y medio y se desliza; el hueco del cuarto asomando es la señal para el dedo. */
 @media (max-width: 719px) {
   .days {
