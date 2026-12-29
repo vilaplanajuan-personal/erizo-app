@@ -903,6 +903,20 @@ html.sliding, html.sliding * { overflow-anchor: none; }
   .next-wrap .next .time small { max-width: 100%; }
 }
 
+/* Hoja de filtros en celular: más compacta para que entre sin scroll en pantallas de ~800px */
+@media (max-width: 719px) {
+  .sheet { padding: 12px; }
+  .sheet-panel { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0 14px 12px; }
+  .sheet-head { margin: 0 -14px; padding: 12px 14px 12px; }
+  .sheet-head h2 { font-size: 26px; }
+  .group, .group:first-of-type { margin-top: 12px; }
+  .group h3 { font-size: 16px; margin-bottom: 6px; }
+  .group .opts { gap: 5px; }
+  .sheet .chip { min-height: 36px; padding: 0 11px; gap: 5px; font-size: 14px; }
+  .primary { min-height: 48px; margin-top: 14px; }
+  .primary b { font-size: 26px; }
+}
+
 /* Tarjeta de película en celular: dos próximas funciones, título y datos parejos, póster tan alto como el texto */
 @media (max-width: 719px) {
   .next-wrap .next > :nth-child(n + 3) { display: none; } /* siempre 2: la tarjeta mide lo mismo en todas */
@@ -928,3 +942,6 @@ html.sliding, html.sliding * { overflow-anchor: none; }
   .cin-card h3 .chev { position: absolute; top: 10px; right: 10px; }
   .cin-card .card-toggle { padding-right: 28px; }
 }
+
+/* Celular: márgenes laterales justos para aprovechar el ancho (antes 8vw ≈ 31px a 390px) */
+@media (max-width: 719px) { :root { --gutter: max(14px, 4vw); } }
