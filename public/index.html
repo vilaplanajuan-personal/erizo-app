@@ -6,36 +6,54 @@
   <title>Erizo — todos los cines en un lugar</title>
   <meta name="claude:search" content="Erizo es un buscador de cartelera de cine para Buenos Aires: junta horarios de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex en una sola lista. Se filtra por día, zona, cadena, idioma y formato, y cada horario lleva a la página de compra del cine. Interfaz oscura tipo app, pensada para el celular." />
   <meta name="description" content="Horarios de Cinemark Hoyts, Cinépolis, Showcase, Atlas y Multiplex en CABA y GBA, con link directo a la compra." />
-  <meta name="theme-color" content="#0e0d0c" />
+  <meta name="theme-color" content="#4a0e15" />
+  <link rel="manifest" href="manifest.webmanifest" />
   <!-- Favicon según el tema del sistema: iso negro en claro, blanco en oscuro -->
   <link rel="icon" type="image/png" href="favicon-light.png" media="(prefers-color-scheme: light)" />
   <link rel="icon" type="image/png" href="favicon-dark.png" media="(prefers-color-scheme: dark)" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="preload" href="fonts/big-shoulders-display-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="top">
     <div class="brand">
-      <h1><img class="logo" src="logo.png" alt="" width="40" height="40" />Erizo</h1>
-      <p class="updated" id="updated">Cargando…</p>
+      <span class="logo" aria-hidden="true"></span>
+      <div class="brand-id">
+        <h1>Erizo</h1>
+      </div>
     </div>
-    <label class="search">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
-      <input id="q" type="search" placeholder="Buscar película o cine" autocomplete="off" />
-    </label>
-    <nav class="days" id="days" aria-label="Día"></nav>
-    <div class="filters" id="filters"></div>
+    <div class="status" id="status" role="group" aria-label="Estado de los cines"></div>
+    <button class="updated" id="updated" type="button" title="Tocá para actualizar">Cargando…</button>
   </header>
 
-  <main>
-    <div class="viewbar">
-      <div class="seg" role="tablist" aria-label="Vista">
-        <button role="tab" data-view="movies" aria-selected="true">Películas</button>
-        <button role="tab" data-view="cinemas" aria-selected="false">Cines</button>
-      </div>
-      <p class="count" id="count"></p>
+  <div class="controls">
+    <div class="searchbar">
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+      <input id="q" type="search" placeholder="Buscar película o cine" aria-label="Buscar película o cine" autocomplete="off" />
+      <button class="filter-btn" id="filter-btn" data-act="sheet" aria-haspopup="dialog" aria-label="Filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2H3zm4 6h10v2H7zm3 6h4v2h-4z"/></svg>Filtros<span class="n" id="filter-n" hidden></span></button>
     </div>
-    <div id="list" class="list" aria-live="polite"></div>
+  </div>
+    <div class="days" id="days" role="group" aria-label="Día"></div>
+    <p class="days-legend" id="days-legend"></p>
+    <div class="filters" id="filters" role="group" aria-label="Filtros rápidos"></div>
+  </div>
+
+  <main>
+    <noscript><style>.skel{display:none}</style><p class="notice">Erizo necesita JavaScript para mostrar la cartelera.</p></noscript>
+    <div class="viewbar">
+      <div class="seg" role="group" aria-label="Vista">
+        <button data-view="movies" aria-pressed="true">Películas</button>
+        <button data-view="cinemas" aria-pressed="false">Cines</button>
+      </div>
+      <p class="count" id="count" role="status"></p>
+    </div>
+    <div id="fresh"></div>
+    <div id="list" class="list" aria-busy="true">
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+    </div>
   </main>
 
   <footer class="foot" id="foot"></footer>
@@ -43,7 +61,7 @@
   <div class="sheet" id="sheet" hidden>
     <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet-head">
-        <h2 id="sheet-title">Filtros</h2>
+        <h2 id="sheet-title" tabindex="-1">Filtros</h2>
         <button class="link" id="reset">Limpiar</button>
       </div>
       <div id="sheet-body"></div>
@@ -51,7 +69,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast" role="status" hidden></div>
+  <div class="toast" id="toast" role="status"></div>
   <script src="app.js"></script>
 </body>
 </html>
