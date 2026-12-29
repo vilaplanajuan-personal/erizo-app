@@ -614,7 +614,7 @@
           <p class="meta">${esc(meta)}</p>
           <p class="meta">En ${nCin} ${nCin === 1 ? 'cine' : 'cines'} ${few} ${stale}</p>
           <button class="share-mini" data-share="${esc(mv.id)}">${shareIcon}Compartir</button>
-          <div class="next-wrap"><div class="next">${nextLinks(list, (s) => `${DATA.cinemas[s[1]].chain}: ${shortName(DATA.cinemas[s[1]])}`, mv.id)}</div></div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(mv.id)}" aria-label="Ver las ${list.length} funciones de ${esc(mv.title)}">Ver las ${list.length} funciones</button>`}
+          <div class="next-wrap"><div class="next">${nextLinks(list, (s) => `${DATA.cinemas[s[1]].chain}: ${shortName(DATA.cinemas[s[1]])}`, mv.id)}</div></div>
           <span class="chev-side" aria-hidden="true">${chevron}</span>
         </div>
       </div>${body}

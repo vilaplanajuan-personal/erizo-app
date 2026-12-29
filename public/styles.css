@@ -711,7 +711,7 @@ button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor
 .share-mini.done { color: var(--text); border-color: var(--text); }
 .share-mini.done svg { fill: var(--accent); }
 
-@media (max-width: 999px) { .nx-more { display: none; } } /* en chapas angostas: "Próxima" */
+@media (min-width: 720px) and (max-width: 999px) { .nx-more { display: none; } } /* en chapas angostas: "Próxima" */
 
 /* Detalle de la tarjeta: saltos por zona (solo si la lista cruza más de una) */
 .zone-sub { scroll-margin-top: calc(var(--ctrl-h, 0px) + 12px); }
@@ -878,3 +878,31 @@ html.sliding, html.sliding * { overflow-anchor: none; }
   .fresh-chip { width: 32px; padding: 0; justify-content: center; }
   .fresh-chip .fc-t { display: none; }
 }
+
+/* Tarjeta de película: las próximas funciones ocupan todo el ancho, debajo del póster, en dos columnas como en los cines */
+@media (max-width: 719px) {
+  .card-head:not(.cin-card) { grid-template-columns: 72px minmax(0, 1fr); grid-template-areas: 'poster title' 'poster meta' 'poster meta2' 'poster share' 'next next'; row-gap: 0; align-items: start; }
+  .card-head:not(.cin-card) > .card-info { display: contents; }
+  .card-head:not(.cin-card) > .poster, .card-head:not(.cin-card) > .poster-wrap { grid-area: poster; }
+  .card-head:not(.cin-card) h2 { grid-area: title; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(1) { grid-area: meta; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(2) { grid-area: meta2; }
+  .card-head:not(.cin-card) .share-mini { grid-area: share; justify-self: start; }
+  .card-head:not(.cin-card) .next-wrap { grid-area: next; margin-top: 10px; }
+  .card-head:not(.cin-card) .chev-side { display: none; }
+  .next-wrap .next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .next-wrap .next > * { min-width: 0; }
+  .next-wrap .next .time small { max-width: 100%; }
+}
+
+/* Tarjeta de película en celular: dos próximas funciones, título y datos parejos, póster tan alto como el texto */
+@media (max-width: 719px) {
+  .next-wrap .next > :nth-child(n + 3) { display: none; } /* siempre 2: la tarjeta mide lo mismo en todas */
+  .card-head:not(.cin-card) .card-toggle { min-height: 0; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(1) { margin-top: 6px; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(2) { margin-top: 4px; }
+  .card-head:not(.cin-card) .share-mini { margin-top: 10px; }
+  .card-head:not(.cin-card) { grid-template-columns: 84px minmax(0, 1fr); }
+  .card-head:not(.cin-card) > .poster { grid-row: 1 / 5; align-self: stretch; height: auto; aspect-ratio: auto; min-height: 126px; width: 84px; }
+}
+@media (max-width: 359px) { .nx-more { display: none; } }
