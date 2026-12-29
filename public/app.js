@@ -248,7 +248,7 @@
         const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
         // En pantallas angostas: nombre corto ("Jue").
         const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
-        return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${empty ? '<i class="day-dot" aria-hidden="true"></i>' : partial ? '<i class="day-q" aria-hidden="true">?</i>' : ''}</button>`;
+        return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}"${partial ? ' data-tip-t="Cartelera parcial" data-tip="Alguna cadena todavía no cargó este día. Entrá para ver el detalle."' : ''} data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${empty ? '<i class="day-dot" aria-hidden="true"></i>' : partial ? '<i class="day-q" aria-hidden="true">?</i>' : ''}</button>`;
       })
       .join('');
     $('#days-legend').innerHTML =
@@ -763,7 +763,10 @@
     $('#status').classList.toggle('old', old);
     let html = offline ? '<p class="offline-note" role="status">Sin conexión: mostrando la última cartelera guardada en este dispositivo.</p>' : '';
     html += DATA.notice ? `<p class="notice">${esc(DATA.notice)}</p>` : '';
-    if (old) html += `<div class="fresh-warn" role="note">${warnIcon}<p><b>Datos desactualizados.</b> Los horarios pueden haber cambiado: confirmalos en la página de compra.</p></div>`;
+    // Datos viejos: aviso chico junto al contador, con el porqué en un globo (antes era una franja entera).
+    const chip = $('#fresh-chip');
+    chip.hidden = !old;
+    chip.dataset.tip = `La última actualización fue ${when}. Los horarios pueden haber cambiado: confirmalos en la página de compra.`;
     const staleChains = [...new Set(shows.map((s) => DATA.cinemas[s[1]]).filter((c) => c.stale).map((c) => c.chain))];
     if (staleChains.length) html += `<p class="stale-note">${warnIcon}Sin datos nuevos de ${esc(listJoin(staleChains))}: se muestran sus últimos horarios conocidos y pueden haber cambiado.</p>`;
     $('#fresh').innerHTML = html;
@@ -857,9 +860,11 @@
   dayTip.className = 'daytip';
   dayTip.hidden = true;
   dayTip.setAttribute('aria-hidden', 'true');
-  dayTip.innerHTML = '<b>Cartelera parcial</b>Alguna cadena todavía no cargó este día. Entrá para ver el detalle.';
   document.body.append(dayTip);
+  // Cualquier elemento con data-tip (y data-tip-t de título) muestra este globo; data-tip-kind="err" lo pinta de rojo.
   function showDayTip(btn) {
+    dayTip.innerHTML = `<b>${esc(btn.dataset.tipT || '')}</b>${esc(btn.dataset.tip || '')}`;
+    dayTip.classList.toggle('err', btn.dataset.tipKind === 'err');
     dayTip.hidden = false;
     const r = btn.getBoundingClientRect();
     const w = dayTip.offsetWidth;
@@ -869,12 +874,14 @@
     dayTip.style.setProperty('--ax', r.left + r.width / 2 - left + 'px');
   }
   const hideDayTip = () => { dayTip.hidden = true; };
-  const partialDay = (e) => e.target.closest && e.target.closest('.day.partial');
+  const partialDay = (e) => e.target.closest && e.target.closest('[data-tip]');
   document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const b = partialDay(e); if (b) showDayTip(b); });
   document.addEventListener('pointerout', (e) => { if (partialDay(e)) hideDayTip(); });
   document.addEventListener('focusin', (e) => { const b = partialDay(e); if (b && b.matches(':focus-visible')) showDayTip(b); });
   document.addEventListener('focusout', (e) => { if (partialDay(e)) hideDayTip(); });
   window.addEventListener('scroll', hideDayTip, { passive: true });
+  // Sin mouse no hay hover: el aviso de datos viejos se muestra y se oculta al tocarlo.
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('[data-tip]')) hideDayTip(); });
   // Abrir y cerrar acordeones con un deslizamiento: la lista se redibuja, así que el cuerpo que se abre crece desde 0 y
   // el que se cierra se repone como "fantasma" que se encoge hasta desaparecer. Sin fundido: solo altura.
   const SLIDE_MS = 480;

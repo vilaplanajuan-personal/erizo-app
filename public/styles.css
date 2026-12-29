@@ -262,6 +262,7 @@ a { color: inherit; }
   border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font-size: 12.5px; line-height: 1.4; pointer-events: none;
 }
 .daytip[hidden] { display: none; }
+.daytip.err b { color: var(--danger); }
 .daytip b { display: block; margin-bottom: 2px; color: var(--accent); font-size: 13px; }
 .daytip::before {
   content: ''; position: absolute; top: -5px; left: var(--ax, 50%); width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
@@ -293,7 +294,14 @@ a { color: inherit; }
 
 /* ---------- main ---------- */
 main { padding: 20px var(--side) 24px; }
-.viewbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.viewbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+.vb-r { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; min-width: 0; }
+/* Datos viejos: icono y texto en rojo; el porqué sale en un globo al apuntarlo (o al tocarlo) */
+.fresh-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); border-radius: 999px; background: rgba(255, 107, 91, .08); color: var(--danger); font: inherit; font-size: 13px; font-weight: 600; cursor: help; }
+.fresh-chip[hidden] { display: none; }
+.fresh-chip svg { width: 14px; height: 14px; fill: currentColor; }
+.fresh-chip:hover { background: rgba(255, 107, 91, .15); }
+.fresh-chip:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
 .seg { display: inline-flex; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .seg button { border: 0; background: none; min-height: var(--tap); padding: 0 16px; border-radius: 10px; font-size: 14px; color: var(--muted); }
 .seg button[aria-pressed='true'] { background: var(--surface-2); color: var(--text); font-weight: 600; }
