@@ -624,7 +624,8 @@
     const items = [...groupBy(shows, 0).entries()];
     const earliest = (list) => list.map((s) => tkey(s[3])).sort()[0];
     items.sort(state.now ? (a, b) => earliest(a[1]).localeCompare(earliest(b[1])) || b[1].length - a[1].length : (a, b) => b[1].length - a[1].length);
-    $('#count').textContent = `${items.length} ${items.length === 1 ? 'película' : 'películas'} · ${state.now ? 'las que empiezan antes, primero' : 'más funciones primero'}`;
+    $('#count').textContent = `${items.length} ${items.length === 1 ? 'película' : 'películas'}`;
+    $('#count').title = state.now ? 'Las que empiezan antes, primero' : 'Más funciones primero';
     // Un link compartido puede apuntar a una película sin funciones en este día o con estos filtros.
     const missNote = [...state.open]
       .map((id) => DATA.movies.find((m) => m.id === id))
@@ -640,7 +641,8 @@
 
   function renderCinemas(shows) {
     const items = [...groupBy(shows, 1).entries()].sort((a, b) => cinSort(a[0], b[0]));
-    $('#count').textContent = `${items.length} ${items.length === 1 ? 'cine' : 'cines'} · por zona`;
+    $('#count').textContent = `${items.length} ${items.length === 1 ? 'cine' : 'cines'}`;
+    $('#count').title = 'Agrupados por zona';
     if (!items.length) return emptyHTML();
     let lastG = null;
     // En cuántos cines se da cada película (con los filtros de hoy): va en su cabecera, como en la pestaña de películas.

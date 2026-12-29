@@ -868,3 +868,13 @@ html.sliding, html.sliding * { overflow-anchor: none; }
   .days .day .short, .days .day .m-full { display: inline; }
   .days .day .m-abbr { display: none; }
 }
+
+/* Barra de vistas: pestañas a la izquierda, contador a la derecha, siempre en una sola línea */
+@media (max-width: 719px) {
+  .viewbar { flex-wrap: nowrap; }
+  .vb-r { flex: 1; gap: 8px; }
+  .count { white-space: nowrap; }
+  /* aviso de datos viejos: solo el ícono, el texto sale en el globo al tocarlo */
+  .fresh-chip { width: 32px; padding: 0; justify-content: center; }
+  .fresh-chip .fc-t { display: none; }
+}
