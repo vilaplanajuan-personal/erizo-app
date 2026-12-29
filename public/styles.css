@@ -33,9 +33,9 @@
   --accent-ink: #1a1206;
   --danger: #ff6b5b;
   --ok: #7fd18b;
-  --velvet: #4a0e15;
-  --velvet-hi: #6b1620;
-  --velvet-lo: #2a0709;
+  --velvet: #2e2118; /* banner: marrón cálido de la familia del ámbar y del fondo */
+  --velvet-hi: #43301f;
+  --velvet-lo: #1c140e;
   --radius: 12px;
   --tap: 44px;
   --ctrl-h: 0px;
@@ -83,7 +83,7 @@ a { color: inherit; }
   flex: none; width: var(--s); height: var(--s);
   /* la imagen trae ~19% de aire a cada lado: se compensa para que el iso quede pegado a la palabra y al borde del contenido */
   margin-inline: calc(var(--s) * -.19);
-  /* Cara en crema como la palabra; multiply deja la flor en su rojo original */
+  /* Cara en crema como la palabra; multiply deja la flor en su ámbar original */
   background: #fff3df url('logo.png') center / contain no-repeat; background-blend-mode: multiply;
   -webkit-mask: url('logo.png') center / contain no-repeat; mask: url('logo.png') center / contain no-repeat;
 }
@@ -94,8 +94,8 @@ a { color: inherit; }
 }
 /* Sello de actualización: entrada de cine en el rojo de la flor, letras claras; el punto y el troquel son huecos que dejan ver el banner; punto "en vivo" y troquel */
 .updated {
-  --r: 5px; --ink: #fff; --hole: var(--velvet); flex: none; margin: 0; padding: 7px 18px 7px 14px; display: inline-flex; align-items: center; gap: 10px;
-  border: 0; cursor: pointer; text-align: left; background: #fa0617; /* rojo de la flor del isotipo */ color: var(--ink);
+  --r: 5px; --ink: var(--accent-ink); --hole: var(--velvet); flex: none; margin: 0; padding: 7px 18px 7px 14px; display: inline-flex; align-items: center; gap: 10px;
+  border: 0; cursor: pointer; text-align: left; background: var(--accent); /* el ámbar de resalte de la página, como la flor del isotipo */ color: var(--ink);
   font-family: var(--display); line-height: 1; text-transform: uppercase;
   transform: rotate(-2deg); transition: transform .18s cubic-bezier(.22, 1, .36, 1);
   -webkit-mask:
@@ -112,8 +112,8 @@ a { color: inherit; }
 .u-txt { display: grid; gap: 3px; padding-left: 10px; border-left: 2px dotted var(--hole); }
 .u-txt small { font-size: 12px; font-weight: 700; letter-spacing: .12em; }
 .u-txt b { font-size: 20px; font-weight: 800; letter-spacing: .04em; }
-/* Datos viejos: rojo más oscuro y el punto deja de latir */
-.updated.old { background: #8f0d17; }
+/* Datos viejos: ámbar apagado y el punto deja de latir */
+.updated.old { background: #9c7b3f; }
 .updated.old .u-dot::after { display: none; }
 
 /* Estado de los cines: cartel corrido, lento y sutil con los cines que consultamos */
@@ -184,7 +184,7 @@ a { color: inherit; }
 .controls .filters { max-height: 52px; transition-property: max-height, margin-top, opacity; }
 .controls::after { transition-property: margin-top; }
 .controls.compact { padding-top: 6px; }
-.controls.compact .searchbar { margin-bottom: 4px; }
+.controls.compact .searchbar { margin-bottom: 8px; }
 .controls.compact .search { height: 40px; }
 .controls.compact .filter-btn { height: 36px; }
 .controls.compact .day { min-height: 34px; padding: 2px; border-radius: 8px; }
@@ -347,7 +347,10 @@ main { padding: 20px var(--side) 24px; }
 .chain-name { font-family: var(--font); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); margin-left: 4px; }
 
 .card-body { padding: 10px 12px 12px; border-top: 1px solid var(--line); }
-.synopsis { margin: 10px 0 2px; font-size: 13px; color: var(--muted); max-width: 70ch; }
+.syn { margin: 16px 0 12px; padding: 0 0 14px; border-bottom: 1px solid var(--line); }
+.syn-label { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text); }
+.synopsis { margin: 10px 0 2px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.syn .synopsis { margin: 0; }
 .card-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .chain-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -12px 8px; padding: 2px 12px; }
 .chain-chips::-webkit-scrollbar { display: none; }
@@ -490,20 +493,20 @@ main { padding: 20px var(--side) 24px; }
 .sheet[hidden] { display: none; }
 .sheet-panel {
   width: 100%; max-width: 520px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
-  background: var(--bg); border: 1px solid var(--line); border-radius: 18px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
   padding: 0 16px 16px;
   animation: sheet-up .34s cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes sheet-fade { from { opacity: 0; } }
 @keyframes sheet-up { from { transform: translateY(14px) scale(.97); opacity: 0; } }
-/* Cabecera del mismo terciopelo que el banner de la página */
+/* Cabecera con el fondo de la página; el cuerpo, con el de las tarjetas de película */
 .sheet-head {
   position: relative; display: flex; align-items: center; justify-content: space-between;
-  margin: 0 -16px; padding: 16px 16px 18px; background: var(--velvet); border-radius: 17px 17px 0 0;
+  margin: 0 -16px; padding: 16px 16px 18px; background: var(--bg); border-radius: 17px 17px 0 0;
 }
-.sheet-head h2 { margin: 0; font-family: var(--display); font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff3df; }
+.sheet-head h2 { margin: 0; font-family: var(--display); font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); }
 .sheet-head h2:focus { outline: 0; }
-.sheet-head .link { color: #ffd9a0; }
+.sheet-head .link { color: var(--accent); }
 .group { margin-top: 22px; }
 .group:first-of-type { margin-top: 22px; }
 /* Cada grupo es un renglón de la entrada: nombre, guías punteadas y las opciones debajo */
