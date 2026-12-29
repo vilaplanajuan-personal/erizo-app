@@ -116,28 +116,29 @@ a { color: inherit; }
 .updated.old { background: #8f0d17; }
 .updated.old .u-dot::after { display: none; }
 
-/* Estado de los cines: dónde buscamos */
-.status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
-.status-head { margin: 0; font-size: 13px; color: #fff3df; }
-.src-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-/* Badge chico, con punto de "en vivo": late mientras se consulta bien */
-.src {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px;
-  border-radius: 999px; background: var(--velvet-lo); color: var(--text); font-size: 12px; line-height: 1.3;
-}
-.src-c { color: var(--muted); font-variant-numeric: tabular-nums; }
-.src-note { color: #ffd6d0; }
-.dot { position: relative; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-.src.ok .dot::after {
-  content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--ok);
-  animation: live 1.8s ease-out infinite;
-}
+/* Estado de los cines: cartel corrido, lento y sutil con los cines que consultamos */
+.status { position: relative; display: block; min-width: 0; overflow: hidden; padding: 2px 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+.mq { display: flex; width: max-content; animation: mq var(--dur, 150s) linear infinite; will-change: transform; }
+.status:hover .mq, .status:focus-within .mq { animation-play-state: paused; }
+.mq-set { display: flex; flex: none; }
+.mq-i { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; font-size: 13px; line-height: 1.3; }
+.mq-i::after { content: ''; align-self: center; width: 3px; height: 3px; margin: 0 20px 0 20px; border-radius: 50%; background: rgba(255, 255, 255, .3); }
+.mq-i { color: #fff; }
+.mq-i .logo-mark { margin: 0; align-self: center; flex: none; color: #fff3df; } /* mismo crema que la palabra ERIZO (le gana a `.mq-i span`) */
+.mq-i .logo-txt { color: #fff3df; }
+.mq-i span { color: rgba(255, 255, 255, .66); }
+.mq-i.bad span::after { content: ' · sin datos nuevos'; color: #ffb4aa; }
+@keyframes mq { to { transform: translateX(-50%); } }
 @keyframes live { from { transform: scale(1); opacity: .7; } to { transform: scale(2.8); opacity: 0; } }
-/* Datos viejos: nada late ni se pinta de verde */
-.status.old .src.ok .dot { background: var(--faint); }
-.status.old .src.ok .dot::after { display: none; }
-.src.bad { outline: 1px solid var(--danger); outline-offset: -1px; }
-.src.bad .dot { background: var(--danger); }
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Sin animación: la tira se desplaza con el dedo o el trackpad */
+@media (prefers-reduced-motion: reduce) {
+  .status { overflow-x: auto; scrollbar-width: none; }
+  .mq { animation: none; }
+  .mq-set[aria-hidden='true'] { display: none; }
+}
 
 .searchbar { margin-bottom: 10px; }
 .search {
@@ -165,13 +166,56 @@ a { color: inherit; }
   position: sticky; top: 0; z-index: 10;
   padding: 10px var(--side) 0;
   background: var(--bg);
-  transition: transform .22s cubic-bezier(.22, 1, .36, 1);
 }
-.controls.away { transform: translateY(-110%); }
-.controls::after { /* tira de película */
-  content: ''; display: block; height: 10px; margin: 16px calc(-1 * var(--side)) 0;
-  background: var(--strip);
+/* Versión reducida al hacer scroll: buscador y días, sin fechas largas, leyenda ni chips.
+   Todo se anima con la misma curva y duración, así la altura total del flujo no se mueve a tirones. */
+.controls, .controls .searchbar, .controls .search, .controls .filter-btn, .controls .day, .controls .day small,
+.controls .day-dot, .controls .days-legend, .controls .filters, .controls::after {
+  transition-duration: .32s; transition-timing-function: cubic-bezier(.22, 1, .36, 1);
 }
+.controls { transition-property: padding-top, margin-bottom; }
+.controls .searchbar { transition-property: margin-bottom; }
+.controls .search { transition-property: height, border-color; }
+.controls .filter-btn { transition-property: height; }
+.controls .day { transition-property: min-height, padding, border-radius, background-color, border-color; }
+.controls .day small { max-height: 1.6em; transition-property: max-height, opacity; }
+.controls .day-dot { transition-property: opacity; }
+.controls .days-legend { max-height: 40px; overflow: hidden; transition-property: max-height, margin-top, opacity; }
+.controls .filters { max-height: 52px; transition-property: max-height, margin-top, opacity; }
+.controls::after { transition-property: margin-top; }
+.controls.compact { padding-top: 6px; }
+.controls.compact .searchbar { margin-bottom: 4px; }
+.controls.compact .search { height: 40px; }
+.controls.compact .filter-btn { height: 36px; }
+.controls.compact .day { min-height: 34px; padding: 2px; border-radius: 8px; }
+.controls.compact .day small { max-height: 0; opacity: 0; visibility: hidden; transition-property: max-height, opacity, visibility; transition-delay: 0s, 0s, .32s; }
+.controls.compact .day-dot { opacity: 0; }
+.controls.compact .days-legend, .controls.compact .filters { max-height: 0; margin-top: 0; opacity: 0; visibility: hidden; transition-property: max-height, margin-top, opacity, visibility; transition-delay: 0s, 0s, 0s, .32s; }
+.controls.compact::after { margin-top: 8px; }
+/* Medición instantánea (la usa el script para calcular la altura de cada versión) */
+.controls.measuring, .controls.measuring * , .controls.measuring::after { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .controls, .controls * , .controls::after { transition: none !important; } }
+
+.controls::after { /* un solo hilo, sin adornos */
+  content: ''; display: block; height: 1px; margin: 12px calc(-1 * var(--side)) 0;
+  background: var(--line);
+}
+/* Buscador: línea de escritura, sin caja */
+.controls .search { background: none; border: 0; border-bottom: 1.5px solid var(--line); border-radius: 0; padding-left: 2px; }
+.controls .search:has(input:focus) { border-bottom-color: var(--accent); outline: 0; }
+.controls .filter-btn { background: none; color: var(--muted); padding: 0 8px; }
+.controls .filter-btn[data-active='true'] { color: var(--accent); }
+/* Días: contenedor apenas visible en los no elegidos */
+.controls .day { background: rgba(255, 255, 255, .025); border-color: rgba(255, 255, 255, .09); }
+.controls .day.no-shows { border-color: rgba(255, 255, 255, .09); }
+.controls .day[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); }
+.day .cal { width: 10px; height: 10px; margin: 0 3px 1px 0; fill: currentColor; vertical-align: -1px; opacity: .7; }
+@media (max-width: 419px) { .controls .day small { font-size: 12px; } .day .cal { width: 9px; height: 9px; margin-right: 2px; } }
+@media (max-width: 359px) { .day .cal { display: none; } }
+/* Chips rápidos: contorno sutil */
+.controls .chip { background: none; border-color: rgba(255, 255, 255, .12); color: var(--muted); }
+.controls .chip[aria-pressed='true'] { background: none; border-color: var(--accent); color: var(--accent); }
+.controls .chip.clear { border-style: dashed; }
 
 /* Fila de días: tantas columnas como días */
 .days {
@@ -275,7 +319,7 @@ main { padding: 20px var(--side) 24px; }
 /* ---------- tarjetas ---------- */
 .card {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  overflow: hidden; scroll-margin-top: calc(var(--ctrl-h, 0px) + 8px);
+  overflow: clip; min-width: 0; scroll-margin-top: calc(var(--ctrl-h, 0px) + 8px);
 }
 .card-head {
   display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: start;
@@ -307,24 +351,26 @@ main { padding: 20px var(--side) 24px; }
 .card-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .chain-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -12px 8px; padding: 2px 12px; }
 .chain-chips::-webkit-scrollbar { display: none; }
-.chain-chips .mark { margin-right: 0; }
+.chain-chips .mark { margin-right: 0; width: 16px; height: 16px; border-radius: 4px; font-size: 8px; letter-spacing: 0; }
 
 /* Cines de una película / películas de un cine: lista plana, todo visible */
 .cin-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .cin-row { min-width: 0; }
-.zone-sub { margin: 6px 0 -2px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.zone-sub { margin: 6px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .zone-sub[hidden], .cin-row[hidden] { display: none; }
 .cin-row { border-top: 1px solid var(--line); }
 .cin-row:not(.acc) { padding: 12px 0 24px; }
 /* Acordeón por cine (vista de película): uno abierto a la vez */
 .row-h { margin: 0; font: inherit; }
 .row-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; scroll-margin-top: calc(var(--ctrl-h, 0px) + 12px); }
-.row-toggle .mark { margin-right: 0; width: 32px; height: 32px; font-size: 12px; border-radius: 8px; flex: none; }
+/* Logo monocromo de la cadena: mismo color que el nombre del cine */
+.logo-mark { display: block; width: var(--lw); height: var(--lh); margin-bottom: 9px; background: currentColor; -webkit-mask: var(--logo) left center / contain no-repeat; mask: var(--logo) left center / contain no-repeat; }
+.logo-txt { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .row-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.row-name { font-size: 15px; font-weight: 650; line-height: 1.25; }
+.row-name { font-size: 15px; font-weight: 650; line-height: 1.25; color: color-mix(in srgb, var(--text) 72%, var(--muted)); }
 .row-txt .meta { margin: 0; }
 .row-sum { color: var(--faint); }
-.row-toggle:hover .row-name { color: var(--accent); }
+.row-toggle:hover .row-name, .row-toggle:hover .logo-mark { color: var(--accent); }
 .row-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .row-body { padding: 0 0 24px; }
 .row-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
@@ -439,24 +485,53 @@ main { padding: 20px var(--side) 24px; }
 .legend dd { display: inline; margin: 0; }
 .legend dd::after { content: ''; display: block; height: 4px; }
 
-/* ---------- hoja de filtros ---------- */
-.sheet { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-end; justify-content: center; }
+/* ---------- hoja de filtros: tu entrada se arma a medida que elegís ---------- */
+.sheet { position: fixed; inset: 0; z-index: 30; background: rgba(9, 8, 7, 0.66); display: flex; align-items: center; justify-content: center; padding: 16px; animation: sheet-fade .22s ease-out; }
 .sheet[hidden] { display: none; }
 .sheet-panel {
-  width: 100%; max-width: 560px; max-height: 88vh; max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 18px 18px 0 0;
-  padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px);
+  width: 100%; max-width: 520px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 18px;
+  padding: 0 16px 16px;
+  animation: sheet-up .34s cubic-bezier(.22, 1, .36, 1);
 }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; }
-.sheet-head h2 { margin: 0; font-family: var(--display); font-size: 26px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+@keyframes sheet-fade { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(14px) scale(.97); opacity: 0; } }
+/* Cabecera del mismo terciopelo que el banner de la página */
+.sheet-head {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  margin: 0 -16px; padding: 16px 16px 18px; background: var(--velvet); border-radius: 17px 17px 0 0;
+}
+.sheet-head h2 { margin: 0; font-family: var(--display); font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff3df; }
 .sheet-head h2:focus { outline: 0; }
-.group { margin-top: 16px; }
-.group h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+.sheet-head .link { color: #ffd9a0; }
+.group { margin-top: 22px; }
+.group:first-of-type { margin-top: 22px; }
+/* Cada grupo es un renglón de la entrada: nombre, guías punteadas y las opciones debajo */
+.group h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-family: var(--display); font-size: 19px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--text); font-weight: 700; }
+.group h3::after { content: ''; flex: 1; border-top: 2px dotted var(--line); }
 .group .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Opciones: entradas con muescas a los costados (sin borde: la muesca lo cortaría) */
+.sheet .chip {
+  --r: 5px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text);
+  -webkit-mask: radial-gradient(circle var(--r) at 0 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) right / 51% 100% no-repeat;
+          mask: radial-gradient(circle var(--r) at 0 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) right / 51% 100% no-repeat;
+}
+.sheet .chip .cnt { font-variant-numeric: tabular-nums; }
+.sheet .chip:hover:not(:disabled) { background: color-mix(in srgb, var(--surface-2) 70%, var(--accent) 30%); }
+.sheet .chip[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+.sheet .chip[aria-pressed='true'] .cnt { color: inherit; opacity: .75; }
+.sheet .chip:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--text); }
+.sheet .chip[aria-pressed='true']:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ink); }
+/* Botón final: liso, sin muescas; el número de funciones al frente */
 .primary {
-  width: 100%; min-height: 48px; margin-top: 20px; border: 0; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; margin-top: 26px; border: 0; border-radius: 12px;
   background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 15px;
 }
+.primary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.primary b { font-family: var(--display); font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.primary b.tick { animation: tick .3s cubic-bezier(.22, 1, .36, 1); }
+@keyframes tick { from { transform: translateY(45%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-panel, .primary b.tick { animation: none; } }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
@@ -516,7 +591,9 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
   .card-head:not(.cin-card) .card-info > .meta:nth-of-type(2) { grid-area: meta2; }
   /* Bloque de la derecha: mismo ancho en todas las tarjetas, centrado en vertical; la leyenda arriba de las chapas */
   .card-head:not(.cin-card) .next-wrap { grid-area: next; align-self: center; width: clamp(300px, 42vw, 500px); }
-  .card-head:not(.cin-card) .next { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  /* Tres columnas fijas; si hay menos chapas se alinean a la derecha y no queda un hueco al final */
+  .card-head:not(.cin-card) .next { display: flex; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; margin: 0; }
+  .card-head:not(.cin-card) .next > * { flex: 0 0 calc((100% - 16px) / 3); min-width: 0; }
   .card-head:not(.cin-card) .next .time.mini { min-width: 0; }
   /* Cadena y lugar ("Cinemark: DOT"): una sola línea; si no entra, puntos suspensivos (el nombre completo está en el title) */
   .card-head:not(.cin-card) .next .time small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -569,3 +646,22 @@ button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor
 .zone-jump .ghost[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft, rgba(255,181,71,.12)); }
 .zone-jump .ghost { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .zone-jump .cnt { font-size: 13px; color: var(--muted); }
+
+/* Barra fija de la película abierta: no perdés de cuál es la lista al hacer scroll */
+.card-pin { position: sticky; top: var(--ctrl-h, 0px); z-index: 6; height: 0; margin: -10px -12px 0; transition: top .22s cubic-bezier(.22, 1, .36, 1); }
+.pin-bar {
+  position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px;
+  min-height: 48px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--line);
+  background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer;
+  visibility: hidden; opacity: 0; transform: translateY(-6px);
+  transition: opacity .18s, transform .18s cubic-bezier(.22, 1, .36, 1), visibility 0s .18s;
+}
+.pin-bar.pinned { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; box-shadow: 0 6px 14px -8px rgba(0,0,0,.6); }
+.pin-ttl { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-size: 18px; font-weight: 800; text-transform: uppercase; }
+.pin-sub { flex: none; margin-right: auto; font-size: 13px; color: var(--muted); }
+.pin-bar .chev { transform: rotate(180deg); }
+.pin-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .pin-bar, .card-pin { transition: none; } }
+
+/* Etiqueta de zona: 8px de aire hasta el divider (gana a la regla genérica `.card h3`) */
+.card .zone-sub { margin: 8px 0 8px; }
