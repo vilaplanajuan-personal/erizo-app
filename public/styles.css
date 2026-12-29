@@ -171,7 +171,7 @@ a { color: inherit; }
 /* Versión reducida al hacer scroll: buscador y días, sin fechas largas, leyenda ni chips.
    Todo se anima con la misma curva y duración, así la altura total del flujo no se mueve a tirones. */
 .controls, .controls .searchbar, .controls .search, .controls .filter-btn, .controls .day, .controls .day small,
-.controls .day-dot, .controls .days-legend, .controls .filters, .controls::after {
+.controls .day-dot, .controls .day-q, .controls .days-legend, .controls::after {
   transition-duration: .32s; transition-timing-function: cubic-bezier(.22, 1, .36, 1);
 }
 .controls { transition-property: padding-top, margin-bottom; }
@@ -180,7 +180,7 @@ a { color: inherit; }
 .controls .filter-btn { transition-property: height; }
 .controls .day { transition-property: min-height, padding, border-radius, background-color, border-color; }
 .controls .day small { max-height: 1.6em; transition-property: max-height, opacity; }
-.controls .day-dot { transition-property: opacity; }
+.controls .day-dot, .controls .day-q { transition-property: opacity; }
 .controls .days-legend { max-height: 40px; overflow: hidden; transition-property: max-height, margin-top, opacity; }
 .controls::after { transition-property: margin-top; }
 .controls.compact { padding-top: 6px; }
@@ -189,8 +189,8 @@ a { color: inherit; }
 .controls.compact .filter-btn { height: 36px; }
 .controls.compact .day { min-height: 34px; padding: 2px; border-radius: 8px; }
 .controls.compact .day small { max-height: 0; opacity: 0; visibility: hidden; transition-property: max-height, opacity, visibility; transition-delay: 0s, 0s, .32s; }
-.controls.compact .day-dot { opacity: 0; }
-.controls.compact .days-legend, .controls.compact .filters { max-height: 0; margin-top: 0; opacity: 0; visibility: hidden; transition-property: max-height, margin-top, opacity, visibility; transition-delay: 0s, 0s, 0s, .32s; }
+.controls.compact .day-dot, .controls.compact .day-q { opacity: 0; }
+.controls.compact .days-legend { max-height: 0; margin-top: 0; opacity: 0; visibility: hidden; transition-property: max-height, margin-top, opacity, visibility; transition-delay: 0s, 0s, 0s, .32s; }
 .controls.compact::after { margin-top: 8px; }
 /* Medición instantánea (la usa el script para calcular la altura de cada versión) */
 .controls.measuring, .controls.measuring * , .controls.measuring::after { transition: none !important; }
@@ -251,6 +251,22 @@ a { color: inherit; }
 .day.no-shows .day-dot, .day-dot.hollow { background: none; box-shadow: inset 0 0 0 1.5px var(--faint); }
 .day[aria-pressed='true'] .day-dot { background: var(--accent-ink); box-shadow: none; }
 .day[aria-pressed='true'].no-shows .day-dot { background: none; box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+/* Signo de pregunta: cartelera parcial. Ámbar sobre el día; al elegirlo se invierte (tinta sobre ámbar) */
+.day-q {
+  position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; border-radius: 50%; display: grid; place-items: center;
+  font: 800 9px/1 var(--display, sans-serif); font-style: normal; color: var(--accent-ink); background: var(--accent);
+}
+.day[aria-pressed='true'] .day-q { color: var(--accent); background: var(--accent-ink); }
+.daytip {
+  position: fixed; z-index: 40; width: 210px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); color: var(--muted);
+  border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font-size: 12.5px; line-height: 1.4; pointer-events: none;
+}
+.daytip[hidden] { display: none; }
+.daytip b { display: block; margin-bottom: 2px; color: var(--accent); font-size: 13px; }
+.daytip::before {
+  content: ''; position: absolute; top: -5px; left: var(--ax, 50%); width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
+  background: var(--surface-2); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
+}
 .days-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 12px; color: var(--muted); }
 .days-legend:not(:empty) { margin-top: 6px; }
 .days-legend span { display: inline-flex; align-items: center; gap: 6px; }

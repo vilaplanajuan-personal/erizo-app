@@ -236,7 +236,6 @@
       state.day = leftToday || !days[1] ? days[0] || today : days[1];
     }
     if (!days.includes(state.day)) state.day = days[0] || today;
-    let anyPartial = false;
     let anyEmpty = false;
     $('#days').style.setProperty('--n', Math.max(days.length, 1));
     $('#days').innerHTML = days
@@ -245,15 +244,13 @@
         const empty = !withShows.has(d);
         const partial = !empty && DATA.coverage && DATA.coverage[d];
         if (empty) anyEmpty = true;
-        if (partial) anyPartial = true;
         const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
         // En pantallas angostas: nombre corto ("Jue").
         const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
-        return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${flag ? '<i class="day-dot" aria-hidden="true"></i>' : ''}</button>`;
+        return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${empty ? '<i class="day-dot" aria-hidden="true"></i>' : partial ? '<i class="day-q" aria-hidden="true">?</i>' : ''}</button>`;
       })
       .join('');
     $('#days-legend').innerHTML =
-      (anyPartial ? '<span><i class="day-dot lg" aria-hidden="true"></i>Cartelera parcial</span>' : '') +
       (anyEmpty ? '<span><i class="day-dot lg hollow" aria-hidden="true"></i>Sin horarios</span>' : '');
   }
 
@@ -809,6 +806,29 @@
       $('#list').innerHTML = '<div class="empty"><b>No se pudo mostrar la cartelera</b><p>Algo falló al armar la lista.</p><div class="empty-actions"><button class="ghost" data-act="retry">Reintentar</button></div></div>';
     }
   }
+  // Globo del signo "?" de un día con cartelera parcial: al apuntarlo (o enfocarlo con teclado) explica qué significa.
+  const dayTip = document.createElement('div');
+  dayTip.className = 'daytip';
+  dayTip.hidden = true;
+  dayTip.setAttribute('aria-hidden', 'true');
+  dayTip.innerHTML = '<b>Cartelera parcial</b>Alguna cadena todavía no cargó este día. Entrá para ver el detalle.';
+  document.body.append(dayTip);
+  function showDayTip(btn) {
+    dayTip.hidden = false;
+    const r = btn.getBoundingClientRect();
+    const w = dayTip.offsetWidth;
+    const left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    dayTip.style.left = left + 'px';
+    dayTip.style.top = r.bottom + 8 + 'px';
+    dayTip.style.setProperty('--ax', r.left + r.width / 2 - left + 'px');
+  }
+  const hideDayTip = () => { dayTip.hidden = true; };
+  const partialDay = (e) => e.target.closest && e.target.closest('.day.partial');
+  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const b = partialDay(e); if (b) showDayTip(b); });
+  document.addEventListener('pointerout', (e) => { if (partialDay(e)) hideDayTip(); });
+  document.addEventListener('focusin', (e) => { const b = partialDay(e); if (b && b.matches(':focus-visible')) showDayTip(b); });
+  document.addEventListener('focusout', (e) => { if (partialDay(e)) hideDayTip(); });
+  window.addEventListener('scroll', hideDayTip, { passive: true });
   // Abrir y cerrar acordeones con un deslizamiento: la lista se redibuja, así que el cuerpo que se abre crece desde 0 y
   // el que se cierra se repone como "fantasma" que se encoge hasta desaparecer. Sin fundido: solo altura.
   const SLIDE_MS = 480;
