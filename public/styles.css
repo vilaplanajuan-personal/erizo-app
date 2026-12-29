@@ -182,7 +182,6 @@ a { color: inherit; }
 .controls .day small { max-height: 1.6em; transition-property: max-height, opacity; }
 .controls .day-dot { transition-property: opacity; }
 .controls .days-legend { max-height: 40px; overflow: hidden; transition-property: max-height, margin-top, opacity; }
-.controls .filters { max-height: 52px; transition-property: max-height, margin-top, opacity; }
 .controls::after { transition-property: margin-top; }
 .controls.compact { padding-top: 6px; }
 .controls.compact .searchbar { margin-bottom: 8px; }
@@ -259,17 +258,6 @@ a { color: inherit; }
 @media (max-width: 520px) {
   .day .full { display: none; }
   .day .short { display: inline; }
-}
-
-.filters {
-  display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
-  margin: 8px calc(-1 * var(--side)) 0; padding: 0 var(--side);
-}
-.filters::-webkit-scrollbar { display: none; }
-/* Si hay más chips a la derecha, se nota: el borde se desvanece */
-.filters[data-more] {
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
-          mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
 }
 
 .chip {
@@ -515,15 +503,15 @@ main { padding: 20px var(--side) 24px; }
 .sheet-head h2 { margin: 0; font-family: var(--display); font-size: 30px; line-height: 1; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); }
 .sheet-head h2:focus { outline: 0; }
 .sheet-head .link { color: var(--accent); }
-.group { margin-top: 22px; }
-.group:first-of-type { margin-top: 22px; }
+.group { margin-top: 16px; }
+.group:first-of-type { margin-top: 16px; }
 /* Cada grupo es un renglón de la entrada: nombre, guías punteadas y las opciones debajo */
-.group h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-family: var(--display); font-size: 19px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--text); font-weight: 700; }
+.group h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-family: var(--display); font-size: 18px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--text); font-weight: 700; }
 .group h3::after { content: ''; flex: 1; border-top: 2px dotted var(--line); }
-.group .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.group .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Opciones: entradas con muescas a los costados (sin borde: la muesca lo cortaría) */
 .sheet .chip {
-  --r: 5px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text);
+  --r: 5px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text);
   -webkit-mask: radial-gradient(circle var(--r) at 0 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) right / 51% 100% no-repeat;
           mask: radial-gradient(circle var(--r) at 0 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) left / 51% 100% no-repeat, radial-gradient(circle var(--r) at 100% 50%, #0000 calc(var(--r) - .5px), #000 var(--r)) right / 51% 100% no-repeat;
 }
@@ -535,7 +523,7 @@ main { padding: 20px var(--side) 24px; }
 .sheet .chip[aria-pressed='true']:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-ink); }
 /* Botón final: liso, sin muescas; el número de funciones al frente */
 .primary {
-  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; margin-top: 26px; border: 0; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 20px; border: 0; border-radius: 12px;
   background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 15px;
 }
 .primary:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
@@ -578,7 +566,6 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
 .show-all { margin-top: 8px; padding: 0 16px; justify-content: center; line-height: 1.2; }
 .also { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .also .ghost { min-height: 36px; padding: 0 12px; font-size: 13px; }
-.filters .grp-lab { flex: none; align-self: center; margin: 0 2px 0 6px; font-size: 13px; color: var(--faint); }
 .offline-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; }
 
 /* Tarjeta de película: horas y género en blanco, cantidad de cines más discreta */

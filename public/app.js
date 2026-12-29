@@ -277,23 +277,12 @@
 
   function renderFilters() {
     const n = activeFilterCount();
-    const zones = ZONE_ORDER.filter((z) => DATA.cinemas.some((c) => c.zone === z));
     const fb = $('#filter-btn');
     fb.dataset.active = String(n > 0);
     fb.setAttribute('aria-label', n ? `Filtros, ${n} ${n === 1 ? 'activo' : 'activos'}` : 'Filtros');
     const badge = $('#filter-n');
     badge.hidden = n === 0;
     badge.textContent = n || '';
-    const el = $('#filters');
-    el.innerHTML = [
-      ...zones.map((z) => `<button class="chip" data-zone="${z}" aria-pressed="${state.zones.has(z)}" aria-label="${z === 'CABA' ? 'CABA' : 'Zona ' + z}">${z}</button>`),
-      hasFilters() ? `<button class="chip clear" data-act="clear" aria-label="Limpiar todos los filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z"/></svg>Limpiar</button>` : '',
-    ].join('');
-    updateMore();
-  }
-  function updateMore() {
-    const el = $('#filters');
-    el.toggleAttribute('data-more', el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
   }
 
   function renderSheet() {
@@ -305,7 +294,9 @@
       const off = n === 0 && !on && !always;
       return `<button class="chip" ${attr}="${esc(val)}" aria-pressed="${on}"${off ? ' disabled title="Sin funciones con esta opción"' : ''}>${esc(label)}<small class="cnt">${n}</small></button>`;
     };
+    const zones = ZONE_ORDER.filter((z) => DATA.cinemas.some((c) => c.zone === z));
     $('#sheet-body').innerHTML = `
+      <div class="group" role="group" aria-labelledby="g-zone"><h3 id="g-zone">Zona</h3><div class="opts">${zones.map((z) => opt('data-zone', z, z, state.zones.has(z), cnt({ zones: new Set([z]) }))).join('')}</div></div>
       <div class="group" role="group" aria-labelledby="g-chain"><h3 id="g-chain">Cadena</h3><div class="opts">${chains.map((c) => opt('data-chain', c, c, state.chains.has(c), cnt({ chains: new Set([c]) }))).join('')}</div></div>
       <div class="group" role="group" aria-labelledby="g-fmt"><h3 id="g-fmt">Formato</h3><div class="opts">${FMT_OPTS.map(([v, l]) => opt('data-fmt', v, l, state.fmt === v, cnt({ fmt: v }), v === '')).join('')}</div></div>
       <div class="group" role="group" aria-labelledby="g-from"><h3 id="g-from">Horario</h3><div class="opts">${FROM_OPTS.map(([v, l]) => opt('data-from', v, l, state.from === v, cnt({ from: v }), v === '')).join('')}</div></div>
@@ -1308,9 +1299,7 @@
   window.addEventListener('resize', queuePins);
   // Tras redibujar, antes de pintar: la barra no llega a mostrarse apagada ni a hacer fundido.
   new MutationObserver(updatePins).observe($('#list'), { childList: true });
-  $('#filters').addEventListener('scroll', updateMore, { passive: true });
   window.addEventListener('resize', () => {
-    updateMore();
     setCtrlH();
   });
 
