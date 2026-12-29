@@ -262,6 +262,7 @@ a { color: inherit; }
   border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font-size: 12.5px; line-height: 1.4; pointer-events: none;
 }
 .daytip[hidden] { display: none; }
+.daytip.err b { color: var(--danger); }
 .daytip b { display: block; margin-bottom: 2px; color: var(--accent); font-size: 13px; }
 .daytip::before {
   content: ''; position: absolute; top: -5px; left: var(--ax, 50%); width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg);
@@ -293,7 +294,14 @@ a { color: inherit; }
 
 /* ---------- main ---------- */
 main { padding: 20px var(--side) 24px; }
-.viewbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.viewbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; }
+.vb-r { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; min-width: 0; }
+/* Datos viejos: icono y texto en rojo; el porqué sale en un globo al apuntarlo (o al tocarlo) */
+.fresh-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); border-radius: 999px; background: rgba(255, 107, 91, .08); color: var(--danger); font: inherit; font-size: 13px; font-weight: 600; cursor: help; }
+.fresh-chip[hidden] { display: none; }
+.fresh-chip svg { width: 14px; height: 14px; fill: currentColor; }
+.fresh-chip:hover { background: rgba(255, 107, 91, .15); }
+.fresh-chip:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; }
 .seg { display: inline-flex; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .seg button { border: 0; background: none; min-height: var(--tap); padding: 0 16px; border-radius: 10px; font-size: 14px; color: var(--muted); }
 .seg button[aria-pressed='true'] { background: var(--surface-2); color: var(--text); font-weight: 600; }
@@ -319,14 +327,29 @@ main { padding: 20px var(--side) 24px; }
 .stale-note { border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
 .stale-note svg { flex: none; width: 16px; height: 16px; fill: var(--faint); margin-top: 2px; }
 .coverage {
-  padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--surface); font-size: 13px; color: var(--muted);
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--bg)); background: color-mix(in srgb, var(--accent) 11%, var(--bg));
+  font-size: 13px; color: var(--muted); /* aviso: ámbar suave, distinto del fondo de las tarjetas */
 }
-.coverage p { margin: 0; }
-.coverage b { color: var(--text); }
-.coverage details { margin-top: 6px; }
-.coverage summary { cursor: pointer; color: var(--text); font-size: 13px; padding: 6px 0; min-height: 32px; }
-.coverage details p { font-size: 13px; margin-top: 4px; max-width: 70ch; }
+.coverage p, .cov-sub { margin: 0; }
+.coverage .day-q { position: static; flex: none; width: 18px; height: 18px; font-size: 12px; }
+.cov-title { flex: 1; min-width: 0; margin: 0; font-family: var(--display); font-size: 19px; line-height: 1.1; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; color: var(--text); text-wrap: balance; }
+.cov-cta { flex: none; min-height: 36px; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cov-cta:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+/* Ventana con el detalle: una línea por cadena y, debajo, el porqué */
+#covmodal .sheet-head { padding-right: 16px; }
+#covmodal .sheet-head h2 { font-size: 26px; line-height: 1.05; text-wrap: balance; }
+.cov-sub { margin-top: 18px; font-size: 14px; color: var(--muted); }
+.cov-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.cov-list li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.cov-list li:first-child { border-top: 0; }
+.cov-list .logo-mark { margin: 0; color: var(--text); }
+.cov-state { color: var(--text); font-size: 14px; line-height: 1.35; }
+.cov-state small { display: block; margin-top: 1px; font-size: 12.5px; color: var(--faint); }
+.cov-why { display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; font-family: var(--display); font-size: 18px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--text); font-weight: 700; }
+.cov-why::after { content: ''; flex: 1; border-top: 2px dotted var(--line); }
+.cov-why-t { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+@media (max-width: 420px) { .coverage { flex-wrap: wrap; } .cov-title { flex: 1 1 calc(100% - 40px); } .cov-cta { margin-left: 28px; } }
 
 /* ---------- tarjetas ---------- */
 .card {
@@ -354,16 +377,20 @@ main { padding: 20px var(--side) 24px; }
 .card[data-open] > .card-head .chev, .cin-row[data-open] > .row-h .chev { transform: rotate(180deg); }
 .meta { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .next { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.cin-card { grid-template-columns: auto 1fr; }
-.cin-card > .mark { width: 40px; height: 40px; border-radius: 10px; font-size: 13px; margin-top: 4px; }
+.cin-card { grid-template-columns: minmax(0, 1fr); padding: 14px 14px 12px; }
+.cin-card .logo-mark { margin-bottom: 10px; color: var(--muted); transition: color .2s; }
+.card:hover > .cin-card .logo-mark, .card[data-open] > .cin-card .logo-mark { color: var(--accent); }
+.cin-card .card-info > .meta:nth-of-type(1) { color: var(--text); }
+.cin-card .card-info > .meta:nth-of-type(2) { color: var(--faint); }
 .chain-name { font-family: var(--font); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); margin-left: 4px; }
 
 .card-body { padding: 10px 12px 12px; border-top: 1px solid var(--line); }
 .syn { margin: 16px 0 12px; padding: 0 0 14px; border-bottom: 1px solid var(--line); }
-.syn-label { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text); }
+.syn-label { margin: 0 0 6px; font-family: var(--display); font-size: 19px; line-height: 1.1; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; color: var(--text); }
 .synopsis { margin: 10px 0 2px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .syn .synopsis { margin: 0; }
-.card-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.card-actions { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.card-body > .synopsis:has(+ .card-actions) { margin-bottom: 0; } /* la dirección no suma aire: el de arriba y el de abajo de los botones es el mismo */
 .chain-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -12px 8px; padding: 2px 12px; }
 .chain-chips::-webkit-scrollbar { display: none; }
 .chain-chips .mark { margin-right: 0; width: 16px; height: 16px; border-radius: 4px; font-size: 8px; letter-spacing: 0; }
@@ -388,7 +415,7 @@ main { padding: 20px var(--side) 24px; }
 .row-toggle:hover .row-name, .row-toggle:hover .logo-mark { color: var(--accent); }
 .row-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .row-body { padding: 0 0 24px; }
-.row-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
+.row-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); } /* mismo marco que los botones del cine en su pestaña */
 .row-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 8px; }
 .row-title { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 220px; }
 .row-title .mark { margin-right: 0; width: 28px; height: 28px; font-size: 11px; border-radius: 8px; flex: none; }
@@ -574,10 +601,10 @@ main { padding: 20px var(--side) 24px; }
 }
 
 .zone-head {
-  position: sticky; top: var(--ctrl-h); z-index: 5; margin: 0; padding: 6px 2px;
-  background: var(--bg); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  position: sticky; top: var(--ctrl-h); z-index: 5; margin: 0; padding: 8px 2px;
+  background: var(--bg); font-family: var(--display); font-size: 22px; line-height: 1.08; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; color: var(--muted); /* igual que el agrupador de cines dentro de una película */
 }
-.tab-poster { width: 32px; height: 48px; flex: none; border-radius: 4px; object-fit: cover; background: #2a2520; font-size: 11px; color: var(--faint); display: grid; place-items: center; }
+.tab-poster { width: 48px; height: 72px; flex: none; border-radius: 4px; object-fit: cover; background: #2a2520; font-size: 11px; color: var(--faint); display: grid; place-items: center; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -627,6 +654,27 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
   .card-head:not(.cin-card) h2 .chev { display: none; }
   .card-head:not(.cin-card) .chev-side { display: block; grid-area: chev; align-self: center; }
   .card-head:not(.cin-card) .chev-side .chev { width: 24px; height: 24px; }
+  /* Cines: la misma tira que las películas, con la marca arriba del nombre y sin póster */
+  .cin-card {
+    grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 20px; row-gap: 0; align-items: start; padding: 16px;
+    grid-template-areas: 'logo next chev' 'title next chev' 'meta next chev' 'meta2 next chev';
+  }
+  .cin-card > .card-info { display: contents; }
+  .cin-card .logo-mark { grid-area: logo; align-self: end; }
+  .cin-card h3 { grid-area: title; }
+  .cin-card .card-toggle { min-height: 0; }
+  .cin-card .card-info > .meta { margin: 4px 0 0; }
+  .cin-card .card-info > .meta:nth-of-type(1) { grid-area: meta; }
+  .cin-card .card-info > .meta:nth-of-type(2) { grid-area: meta2; }
+  .cin-card .next-wrap { grid-area: next; align-self: center; width: clamp(300px, 42vw, 500px); }
+  .cin-card .next { display: flex; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; margin: 0; }
+  .cin-card .next > * { flex: 0 0 calc((100% - 16px) / 3); min-width: 0; }
+  .cin-card .next .time.mini { min-width: 0; }
+  .cin-card .next .time small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cin-card .show-all { display: none; }
+  .cin-card h3 .chev { display: none; }
+  .cin-card .chev-side { display: block; grid-area: chev; align-self: center; }
+  .cin-card .chev-side .chev { width: 24px; height: 24px; }
 }
 
 /* Chapa de resumen: botón que lleva a la misma función dentro de la lista */
@@ -711,3 +759,23 @@ button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor
 /* Mientras algo se desliza, el scroll lo sostiene el script (el del navegador pelearía con el nuestro) */
 html.sliding, html.sliding * { overflow-anchor: none; }
 .row-body, .card-body { display: flow-root; }
+
+/* Película dentro de la tarjeta de un cine: portada más grande y los mismos datos que en su pestaña (título, duración, tipo, cines) */
+.mv-row .row-toggle { align-items: center; gap: 14px; padding: 12px 2px; }
+.mv-row .row-txt { gap: 0; justify-content: center; }
+/* Sinopsis de la película abierta: divider arriba y abajo, como en su pestaña */
+.mv-row .syn { margin: 2px 0 16px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.mv-row .row-name { font-family: var(--display); font-size: 20px; line-height: 1.1; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; text-wrap: balance; }
+.mv-row .mv-meta { margin-top: 4px; color: var(--text); }
+.mv-row .row-sum { margin-top: 2px; }
+.mv-row .tab-poster { opacity: 1; transition: opacity var(--soft, .7s), filter var(--soft, .7s); }
+.cin-rows:has(.cin-row[data-open]) .mv-row:not([data-open]) .tab-poster { opacity: .5; filter: saturate(.5); }
+.cin-rows:has(.cin-row[data-open]) .mv-row:not([data-open]):is(:hover, :focus-within) .tab-poster { opacity: 1; filter: none; }
+@media (min-width: 720px) { .mv-row .tab-poster { width: 60px; height: 90px; } .mv-row .row-name { font-size: 22px; } }
+
+/* La última fila no suma su aire de cierre al de la tarjeta */
+.cin-rows > .cin-row:last-child .row-body { padding-bottom: 4px; }
+/* Sin dirección, los botones abren el cuerpo: el aire de arriba (relleno del cuerpo + este margen) iguala al de abajo */
+.card-body > .card-actions:first-child { margin-top: 2px; }
+/* Última película cerrada: su relleno de abajo no se suma al de la tarjeta */
+.cin-rows > .mv-row:last-child:not([data-open]) .row-toggle { padding-bottom: 0; }
