@@ -247,13 +247,43 @@
         if (empty) anyEmpty = true;
         const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
         // En pantallas angostas: nombre corto ("Jue").
-        const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
+        const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
         return `<button class="day${l.name === 'Hoy' ? ' today' : ''}${empty ? ' no-shows' : partial ? ' partial' : ''}"${partial ? ' data-tip-t="Cartelera parcial" data-tip="Alguna cadena todavía no cargó este día. Entrá para ver el detalle."' : ''} data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${empty ? '<i class="day-dot" aria-hidden="true"></i>' : partial ? '<i class="day-q" aria-hidden="true">?</i>' : ''}</button>`;
       })
       .join('');
     $('#days-legend').innerHTML =
       (anyEmpty ? '<span><i class="day-dot lg hollow" aria-hidden="true"></i>Sin horarios</span>' : '');
+    // En pantallas angostas la fila se desliza de a tres: el elegido queda a la vista y los bordes avisan que hay más.
+    const strip = $('#days');
+    const sel = strip.querySelector('[aria-pressed="true"]');
+    if (sel && strip.scrollWidth > strip.clientWidth) {
+      const want = sel.offsetLeft - (strip.clientWidth - sel.offsetWidth) / 2;
+      strip.scrollTo({ left: Math.max(0, want), behavior: 'instant' });
+    }
+    daysEdges();
   }
+  function daysEdges() { edges($('#days')); }
+  // Filas que se deslizan de lado: un borde difuminado y un chevrón avisan hacia dónde hay más.
+  function edges(sc) {
+    const wrap = sc.parentElement;
+    const max = sc.scrollWidth - sc.clientWidth;
+    wrap.classList.toggle('more-l', sc.scrollLeft > 4);
+    wrap.classList.toggle('more-r', max > 4 && sc.scrollLeft < max - 4);
+  }
+  function edgesAll() {
+    document.querySelectorAll('.xs').forEach((sc) => {
+      if (!sc._seen && sc.children.length) {
+        sc._seen = true; // fila nueva: deja a la vista la opción elegida
+        const p = sc.querySelector('[aria-pressed="true"]');
+        if (p && p !== sc.firstElementChild && sc.scrollWidth > sc.clientWidth) sc.scrollTo({ left: Math.max(0, p.offsetLeft - (sc.clientWidth - p.offsetWidth) / 2), behavior: 'instant' });
+      }
+      edges(sc);
+    });
+  }
+  document.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('xs')) edges(e.target); }, { capture: true, passive: true });
+  addEventListener('resize', edgesAll);
+  let edgesQ = 0;
+  new MutationObserver(() => { if (!edgesQ) edgesQ = requestAnimationFrame(() => { edgesQ = 0; edgesAll(); }); }).observe(document.body, { childList: true, subtree: true });
 
   function activeFilterCount() {
     return state.chains.size + (state.fmt ? 1 : 0) + (state.from ? 1 : 0) + (state.lang ? 1 : 0);
@@ -528,9 +558,9 @@
         if (chainSel && !chainCount.has(chainSel)) chainSel = '';
         const chainChips =
           chainList.length > 1
-            ? `<div class="chain-chips" role="group" aria-label="Cadena"><button class="chip" data-card-chain="${esc(mv.id)}" data-val="" aria-pressed="${chainSel === ''}">Todas</button>${chainList
+            ? `<div class="xs-wrap chain-wrap"><div class="chain-chips xs" role="group" aria-label="Cadena"><button class="chip" data-card-chain="${esc(mv.id)}" data-val="" aria-pressed="${chainSel === ''}">Todas</button>${chainList
                 .map((ch) => `<button class="chip" data-card-chain="${esc(mv.id)}" data-val="${esc(ch)}" aria-pressed="${chainSel === ch}">${chainMark(ch)}${esc(ch)}<small class="cnt">${chainCount.get(ch)}</small></button>`)
-                .join('')}</div>`
+                .join('')}</div><i class="l" aria-hidden="true"></i><i class="r" aria-hidden="true"></i></div>`
             : '';
         const rowsOrder = cinOrder.filter((ci) => !chainSel || DATA.cinemas[ci].chain === chainSel);
         let lastG = null;
@@ -558,7 +588,7 @@
         for (const ci of rowsOrder) zoneCount.set(groupKey(DATA.cinemas[ci]), (zoneCount.get(groupKey(DATA.cinemas[ci])) || 0) + 1);
         const zoneJump =
           zoneCount.size > 1
-            ? `<div class="zone-jump" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div>`
+            ? `<div class="xs-wrap zone-wrap"><div class="zone-jump xs" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div><i class="l" aria-hidden="true"></i><i class="r" aria-hidden="true"></i></div>`
             : '';
         body = `<div class="card-body" id="${bodyId}">
           <div class="card-pin"><button class="pin-bar" data-toggle="${esc(mv.id)}" tabindex="-1" aria-label="Cerrar ${esc(mv.title)}"><span class="pin-ttl">${esc(mv.title)}</span><span class="pin-sub">${nCin} ${nCin === 1 ? 'cine' : 'cines'}</span>${chevron}</button></div>
@@ -584,7 +614,7 @@
           <p class="meta">${esc(meta)}</p>
           <p class="meta">En ${nCin} ${nCin === 1 ? 'cine' : 'cines'} ${few} ${stale}</p>
           <button class="share-mini" data-share="${esc(mv.id)}">${shareIcon}Compartir</button>
-          <div class="next-wrap"><div class="next">${nextLinks(list, (s) => `${DATA.cinemas[s[1]].chain}: ${shortName(DATA.cinemas[s[1]])}`, mv.id)}</div></div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(mv.id)}" aria-label="Ver las ${list.length} funciones de ${esc(mv.title)}">Ver las ${list.length} funciones</button>`}
+          <div class="next-wrap"><div class="next">${nextLinks(list, (s) => `${DATA.cinemas[s[1]].chain}: ${shortName(DATA.cinemas[s[1]])}`, mv.id)}</div></div>
           <span class="chev-side" aria-hidden="true">${chevron}</span>
         </div>
       </div>${body}
@@ -594,7 +624,8 @@
     const items = [...groupBy(shows, 0).entries()];
     const earliest = (list) => list.map((s) => tkey(s[3])).sort()[0];
     items.sort(state.now ? (a, b) => earliest(a[1]).localeCompare(earliest(b[1])) || b[1].length - a[1].length : (a, b) => b[1].length - a[1].length);
-    $('#count').textContent = `${items.length} ${items.length === 1 ? 'película' : 'películas'} · ${state.now ? 'las que empiezan antes, primero' : 'más funciones primero'}`;
+    $('#count').textContent = `${items.length} ${items.length === 1 ? 'película' : 'películas'}`;
+    $('#count').title = state.now ? 'Las que empiezan antes, primero' : 'Más funciones primero';
     // Un link compartido puede apuntar a una película sin funciones en este día o con estos filtros.
     const missNote = [...state.open]
       .map((id) => DATA.movies.find((m) => m.id === id))
@@ -610,7 +641,8 @@
 
   function renderCinemas(shows) {
     const items = [...groupBy(shows, 1).entries()].sort((a, b) => cinSort(a[0], b[0]));
-    $('#count').textContent = `${items.length} ${items.length === 1 ? 'cine' : 'cines'} · por zona`;
+    $('#count').textContent = `${items.length} ${items.length === 1 ? 'cine' : 'cines'}`;
+    $('#count').title = 'Agrupados por zona';
     if (!items.length) return emptyHTML();
     let lastG = null;
     // En cuántos cines se da cada película (con los filtros de hoy): va en su cabecera, como en la pestaña de películas.
@@ -663,7 +695,7 @@
               <h3><button class="card-toggle" data-toggle="${esc(key)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span class="tw"><span class="ttl">${esc(shortName(cin))}</span><i class="ul" aria-hidden="true"></i></span>${chevron}</button></h3>
               <p class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</p>
               <p class="meta">${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</p>
-              <div class="next-wrap"><div class="next">${nextLinks(list, (s) => DATA.movies[s[0]].title, key)}</div></div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(key)}" aria-label="Ver las ${byMovie.size} películas de ${esc(cin.name)}">Ver las ${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</button>`}
+              <div class="next-wrap"><div class="next">${nextLinks(list, (s) => DATA.movies[s[0]].title, key)}</div></div>
               <span class="chev-side" aria-hidden="true">${chevron}</span>
             </div>
           </div>${body}

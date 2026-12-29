@@ -377,7 +377,7 @@ main { padding: 20px var(--side) 24px; }
 .card[data-open] > .card-head .chev, .cin-row[data-open] > .row-h .chev { transform: rotate(180deg); }
 .meta { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .next { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.cin-card { grid-template-columns: minmax(0, 1fr); padding: 14px 14px 12px; }
+.cin-card { grid-template-columns: minmax(0, 1fr); padding: 10px; } /* el mismo marco que la tarjeta de película */
 .cin-card .logo-mark { margin-bottom: 10px; color: var(--muted); transition: color .2s; }
 .card:hover > .cin-card .logo-mark, .card[data-open] > .cin-card .logo-mark { color: var(--accent); }
 .cin-card .card-info > .meta:nth-of-type(1) { color: var(--text); }
@@ -656,7 +656,7 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
   .card-head:not(.cin-card) .chev-side .chev { width: 24px; height: 24px; }
   /* Cines: la misma tira que las películas, con la marca arriba del nombre y sin póster */
   .cin-card {
-    grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 20px; row-gap: 0; align-items: start; padding: 16px;
+    grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 20px; row-gap: 0; align-items: start; padding: 14px 16px;
     grid-template-areas: 'logo next chev' 'title next chev' 'meta next chev' 'meta2 next chev';
   }
   .cin-card > .card-info { display: contents; }
@@ -711,7 +711,7 @@ button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor
 .share-mini.done { color: var(--text); border-color: var(--text); }
 .share-mini.done svg { fill: var(--accent); }
 
-@media (max-width: 999px) { .nx-more { display: none; } } /* en chapas angostas: "Próxima" */
+@media (min-width: 720px) and (max-width: 999px) { .nx-more { display: none; } } /* en chapas angostas: "Próxima" */
 
 /* Detalle de la tarjeta: saltos por zona (solo si la lista cruza más de una) */
 .zone-sub { scroll-margin-top: calc(var(--ctrl-h, 0px) + 12px); }
@@ -838,3 +838,110 @@ html.sliding, html.sliding * { overflow-anchor: none; }
 @keyframes i-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 181, 71, .55), 0 0 18px rgba(255, 190, 90, .35); } 70%, 100% { box-shadow: 0 0 0 18px rgba(255, 181, 71, 0), 0 0 30px rgba(255, 190, 90, 0); } }
 @media (prefers-reduced-motion: reduce) { .intro *, .intro { animation: none !important; transition: none !important; } .intro-cta::before { display: none; } }
 @media (max-height: 560px) { .intro-iso { width: 56px; height: 56px; } .intro-line.l2 { font-size: 46px; } .intro-word { margin-bottom: 12px; font-size: 22px; } .intro-cta { margin-top: 16px; min-height: 48px; } }
+
+/* ---------- adaptación móvil ---------- */
+/* Filas que se deslizan de lado (días, cadenas, zonas): borde difuminado y chevrón ámbar hacia donde hay más.
+   El color del difuminado es el del fondo donde vive la fila (--xs-bg). */
+.xs-wrap { position: relative; --xs-bg: var(--bg); }
+.card .xs-wrap { --xs-bg: var(--surface); }
+.xs { position: relative; }
+.xs-wrap::before, .xs-wrap::after {
+  content: ''; position: absolute; z-index: 2; top: 0; bottom: 0; width: 34px; pointer-events: none; opacity: 0; transition: opacity .25s ease-out;
+}
+.xs-wrap::before { left: 0; background: linear-gradient(90deg, var(--xs-bg) 8%, transparent); }
+.xs-wrap::after { right: 0; background: linear-gradient(270deg, var(--xs-bg) 8%, transparent); }
+.xs-wrap.more-l::before, .xs-wrap.more-r::after { opacity: 1; }
+.xs-wrap > i { position: absolute; z-index: 3; top: 50%; width: 9px; height: 9px; margin-top: -5px; pointer-events: none; opacity: 0; transition: opacity .25s ease-out; border: solid var(--accent); border-width: 0 2px 2px 0; }
+.xs-wrap > i.l { left: 8px; transform: rotate(135deg); }
+.xs-wrap > i.r { right: 8px; transform: rotate(-45deg); }
+.xs-wrap.more-l > i.l, .xs-wrap.more-r > i.r { opacity: .9; }
+@media (prefers-reduced-motion: reduce) { .xs-wrap::before, .xs-wrap::after, .xs-wrap > i { transition: none; } }
+/* Cadenas y zonas dentro de la tarjeta: una sola fila que se desliza (antes zonas envolvía) */
+.chain-wrap { margin: 4px -12px 8px; }
+.chain-wrap .chain-chips { margin: 0; }
+.zone-wrap { margin: 0 -12px 16px; }
+.zone-jump.xs { flex-wrap: nowrap; margin: 0; padding: 2px 12px; overflow-x: auto; scrollbar-width: none; }
+.zone-jump.xs::-webkit-scrollbar { display: none; }
+.zone-jump.xs > * { flex: none; }
+
+/* Días: en pantallas angostas se ven tres y medio y se desliza; el hueco del cuarto asomando es la señal para el dedo. */
+@media (max-width: 719px) {
+  .days {
+    display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+    scrollbar-width: none; padding: 4px 0; margin: -4px 0; /* aire para el aro de "hoy", que respira hacia afuera */
+  }
+  .days::-webkit-scrollbar { display: none; }
+  .days .day { flex: 0 0 calc((100% - 12px) / 3.3); scroll-snap-align: start; }
+  .days .day .full { display: none; }
+  .days .day .short, .days .day .m-full { display: inline; }
+  .days .day .m-abbr { display: none; }
+}
+
+/* Barra de vistas: pestañas a la izquierda, contador a la derecha, siempre en una sola línea */
+@media (max-width: 719px) {
+  .viewbar { flex-wrap: nowrap; }
+  .vb-r { flex: 1; gap: 8px; }
+  .count { white-space: nowrap; }
+  /* aviso de datos viejos: solo el ícono, el texto sale en el globo al tocarlo */
+  .fresh-chip { width: 32px; padding: 0; justify-content: center; }
+  .fresh-chip .fc-t { display: none; }
+}
+
+/* Tarjeta de película: las próximas funciones ocupan todo el ancho, debajo del póster, en dos columnas como en los cines */
+@media (max-width: 719px) {
+  .card-head:not(.cin-card) { grid-template-columns: 72px minmax(0, 1fr); grid-template-areas: 'poster title' 'poster meta' 'poster meta2' 'poster share' 'next next'; row-gap: 0; align-items: start; }
+  .card-head:not(.cin-card) > .card-info { display: contents; }
+  .card-head:not(.cin-card) > .poster, .card-head:not(.cin-card) > .poster-wrap { grid-area: poster; }
+  .card-head:not(.cin-card) h2 { grid-area: title; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(1) { grid-area: meta; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(2) { grid-area: meta2; }
+  .card-head:not(.cin-card) .share-mini { grid-area: share; justify-self: start; }
+  .card-head:not(.cin-card) .next-wrap { grid-area: next; margin-top: 10px; }
+  .card-head:not(.cin-card) .chev-side { display: none; }
+  .next-wrap .next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+  .next-wrap .next > * { min-width: 0; }
+  .next-wrap .next .time small { max-width: 100%; }
+}
+
+/* Hoja de filtros en celular: más compacta para que entre sin scroll en pantallas de ~800px */
+@media (max-width: 719px) {
+  .sheet { padding: 12px; }
+  .sheet-panel { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0 14px 12px; }
+  .sheet-head { margin: 0 -14px; padding: 12px 14px 12px; }
+  .sheet-head h2 { font-size: 26px; }
+  .group, .group:first-of-type { margin-top: 12px; }
+  .group h3 { font-size: 16px; margin-bottom: 6px; }
+  .group .opts { gap: 5px; }
+  .sheet .chip { min-height: 36px; padding: 0 11px; gap: 5px; font-size: 14px; }
+  .primary { min-height: 48px; margin-top: 14px; }
+  .primary b { font-size: 26px; }
+}
+
+/* Tarjeta de película en celular: dos próximas funciones, título y datos parejos, póster tan alto como el texto */
+@media (max-width: 719px) {
+  .next-wrap .next > :nth-child(n + 3) { display: none; } /* siempre 2: la tarjeta mide lo mismo en todas */
+  .card-head:not(.cin-card) .card-toggle { min-height: 0; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(1) { margin-top: 6px; }
+  .card-head:not(.cin-card) .card-info > .meta:nth-of-type(2) { margin-top: 4px; }
+  .card-head:not(.cin-card) .share-mini { margin-top: 10px; }
+  .card-head:not(.cin-card) { grid-template-columns: 84px minmax(0, 1fr); }
+  .card-head:not(.cin-card) > .poster { grid-row: 1 / 5; align-self: stretch; height: auto; aspect-ratio: auto; min-height: 126px; width: 84px; }
+}
+@media (max-width: 359px) { .nx-more { display: none; } }
+
+@media (max-width: 719px) {
+  .cin-card .card-toggle { min-height: 0; }
+  .cin-card .card-info > .meta:nth-of-type(1) { margin-top: 6px; }
+  .cin-card .card-info > .meta:nth-of-type(2) { margin-top: 4px; }
+  .cin-card .next-wrap { margin-top: 10px; }
+}
+
+/* Cines en celular: la flecha del acordeón arriba a la derecha, como en las películas; el título no pasa por debajo */
+@media (max-width: 719px) {
+  .cin-card { position: relative; }
+  .cin-card h3 .chev { position: absolute; top: 10px; right: 10px; }
+  .cin-card .card-toggle { padding-right: 28px; }
+}
+
+/* Celular: márgenes laterales justos para aprovechar el ancho (antes 8vw ≈ 31px a 390px) */
+@media (max-width: 719px) { :root { --gutter: max(14px, 4vw); } }
