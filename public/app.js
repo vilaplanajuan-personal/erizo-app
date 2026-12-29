@@ -566,7 +566,7 @@
                 : '';
             body = `<div class="card-body" id="${bodyId}">
               <div class="card-pin"><button class="pin-bar" data-toggle="${esc(mv.id)}" tabindex="-1" aria-label="Cerrar ${esc(mv.title)}"><span class="pin-ttl">${esc(mv.title)}</span><span class="pin-sub">${nCin} ${nCin === 1 ? 'cine' : 'cines'}</span>${chevron}</button></div>
-              ${mv.synopsis ? `<p class="synopsis">${esc(mv.synopsis)}</p>` : ''}
+              ${mv.synopsis ? `<div class="syn"><p class="syn-label">Sinopsis</p><p class="synopsis">${esc(mv.synopsis)}</p></div>` : ''}
               <div class="card-tools">
               ${chainChips}
               ${`<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio" aria-label="Buscar cine o barrio para ${esc(mv.title)}" autocomplete="off" enterkeyhint="go" /></label>`}
