@@ -212,6 +212,13 @@ a { color: inherit; }
 .day .cal { width: 10px; height: 10px; margin: 0 3px 1px 0; fill: currentColor; vertical-align: -1px; opacity: .7; }
 @media (max-width: 419px) { .controls .day small { font-size: 12px; } .day .cal { width: 9px; height: 9px; margin-right: 2px; } }
 @media (max-width: 359px) { .day .cal { display: none; } }
+/* Hoy: un aro ámbar que respira, lento y suave (solo opacidad y escala) */
+.controls .day.today::after {
+  content: ''; position: absolute; inset: -1px; border: 1.5px solid var(--accent); border-radius: inherit; pointer-events: none;
+  opacity: 0; animation: day-pulse 3.2s cubic-bezier(.22, 1, .36, 1) infinite;
+}
+@keyframes day-pulse { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(1.14, 1.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .controls .day.today::after { animation: none; } }
 /* Chips rápidos: contorno sutil */
 .controls .chip { background: none; border-color: rgba(255, 255, 255, .12); color: var(--muted); }
 .controls .chip[aria-pressed='true'] { background: none; border-color: var(--accent); color: var(--accent); }
@@ -365,7 +372,7 @@ main { padding: 20px var(--side) 24px; }
 .cin-row:not(.acc) { padding: 12px 0 24px; }
 /* Acordeón por cine (vista de película): uno abierto a la vez */
 .row-h { margin: 0; font: inherit; }
-.row-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; scroll-margin-top: calc(var(--ctrl-h, 0px) + 12px); }
+.row-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; scroll-margin-top: calc(var(--ctrl-h, 0px) + 60px); /* deja libre la barra fija de la película */ }
 /* Logo monocromo de la cadena: mismo color que el nombre del cine */
 .logo-mark { display: block; width: var(--lw); height: var(--lh); margin-bottom: 9px; background: currentColor; -webkit-mask: var(--logo) left center / contain no-repeat; mask: var(--logo) left center / contain no-repeat; }
 .logo-txt { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
@@ -668,3 +675,24 @@ button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor
 
 /* Etiqueta de zona: 8px de aire hasta el divider (gana a la regla genérica `.card h3`) */
 .card .zone-sub { margin: 8px 0 8px; }
+
+/* Acordeones: con uno abierto, los demás se apagan (portada, logo, fondo) para que la atención quede en el abierto.
+   El texto no baja de contraste; al apuntar o enfocar uno cerrado vuelve a su aspecto normal. */
+/* Transición larga y pareja (entra y sale con la misma suavidad) */
+.card, .card .poster, .cin-row .logo-mark, .cin-row .row-name { --soft: .7s cubic-bezier(.4, 0, .2, 1); transition: opacity var(--soft), filter var(--soft), background-color var(--soft), border-color var(--soft), color var(--soft); }
+.list:has(.card[data-open]) .card:not([data-open]) { background: color-mix(in srgb, var(--surface) 45%, var(--bg)); border-color: color-mix(in srgb, var(--line) 55%, var(--bg)); }
+.list:has(.card[data-open]) .card:not([data-open]) .poster { opacity: .5; filter: saturate(.5); }
+.cin-rows:has(.cin-row[data-open]) .cin-row:not([data-open]) .logo-mark { opacity: .5; }
+.cin-rows:has(.cin-row[data-open]) .cin-row:not([data-open]) .row-name { color: var(--muted); }
+.list:has(.card[data-open]) .card:not([data-open]):is(:hover, :focus-within) { background: var(--surface); border-color: var(--line); }
+.list:has(.card[data-open]) .card:not([data-open]):is(:hover, :focus-within) .poster { opacity: 1; filter: none; }
+.cin-rows:has(.cin-row[data-open]) .cin-row:not([data-open]):is(:hover, :focus-within) .logo-mark { opacity: 1; }
+.cin-rows:has(.cin-row[data-open]) .cin-row:not([data-open]):is(:hover, :focus-within) .row-name { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .card, .card .poster, .cin-row .logo-mark, .cin-row .row-name { transition: none; } }
+
+/* Cine abierto: marca y nombre en el ámbar del hover */
+.cin-row.acc[data-open] .row-name, .cin-row.acc[data-open] .logo-mark { color: var(--accent); }
+
+/* Mientras algo se desliza, el scroll lo sostiene el script (el del navegador pelearía con el nuestro) */
+html.sliding, html.sliding * { overflow-anchor: none; }
+.row-body, .card-body { display: flow-root; }
