@@ -74,7 +74,8 @@
     chainTab: {},
     cinQ: {},
     rowZone: {}, // película → zona filtrada en la lista de cines
-    rowOpen: {}, // película → cine abierto (-1: todos cerrados; sin dato: el primero)
+    crowOpen: {}, // cine → película abierta dentro de su tarjeta (sin dato o '': todas cerradas)
+    rowOpen: {}, // película → cine abierto (sin dato o -1: todos cerrados)
     moreRows: new Set(),
     restored: false, // los filtros vienen de la visita anterior (localStorage)
   };
@@ -195,7 +196,7 @@
   }
 
   // ---------- foco: los re-render no deben tirar a nadie al inicio ----------
-  const FOCUS_ATTRS = ['data-day', 'data-zone', 'data-lang', 'data-chain', 'data-fmt', 'data-from', 'data-goto', 'data-row', 'data-toggle', 'data-share', 'data-card-chain', 'data-drop', 'data-act'];
+  const FOCUS_ATTRS = ['data-day', 'data-zone', 'data-lang', 'data-chain', 'data-fmt', 'data-from', 'data-goto', 'data-row', 'data-crow', 'data-toggle', 'data-share', 'data-card-chain', 'data-drop', 'data-act'];
   function focusSel(el) {
     if (!el || el === document.body) return null;
     if (el.id) return '#' + CSS.escape(el.id);
@@ -470,6 +471,8 @@
     return `<img class="${cls}" src="${esc(mv.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-initials="${esc(initials)}" />`;
   }
 
+  const synHTML = (mv) => (mv.synopsis ? `<div class="syn"><p class="syn-label">Sinopsis</p><p class="synopsis">${esc(mv.synopsis)}</p></div>` : '');
+
   function groupBy(list, idx) {
     const m = new Map();
     for (const s of list) {
@@ -518,7 +521,7 @@
             const head = g !== lastG ? `<h3 class="zone-sub" data-zs="${esc(g)}">${esc(groupLabel(g))}</h3>` : '';
             lastG = g;
             const list = byCin.get(ci);
-            const isOpen = (state.rowOpen[mv.id] === undefined ? rowsOrder[0] : state.rowOpen[mv.id]) === ci;
+            const isOpen = state.rowOpen[mv.id] === ci;
             const rid = `r-${mv.id}-${ci}`;
             const first = list.reduce((m, x) => (x[3] < m ? x[3] : m), list[0][3]);
             return `${head}<section class="cin-row acc"${isOpen ? ' data-open' : ''} data-z="${esc(g)}" data-q="${esc(norm(`${cin.name} ${cin.area} ${cin.zone}`))}">
@@ -590,6 +593,9 @@
     $('#count').textContent = `${items.length} ${items.length === 1 ? 'cine' : 'cines'} · por zona`;
     if (!items.length) return emptyHTML();
     let lastG = null;
+    // En cuántos cines se da cada película (con los filtros de hoy): va en su cabecera, como en la pestaña de películas.
+    const cinOf = new Map();
+    for (const s of shows) (cinOf.get(s[0]) || cinOf.set(s[0], new Set()).get(s[0])).add(s[1]);
     return items
       .map(([ci, list]) => {
         const cin = DATA.cinemas[ci];
@@ -604,12 +610,21 @@
         if (open) {
           const earliest = (l) => l.map((s) => tkey(s[3])).sort()[0];
           const order = [...byMovie.keys()].sort((a, b) => (state.now ? earliest(byMovie.get(a)).localeCompare(earliest(byMovie.get(b))) : 0) || byMovie.get(b).length - byMovie.get(a).length);
+          const openMv = state.crowOpen[key];
           const rows = order
             .map((mi) => {
               const mv = DATA.movies[mi];
-              return `<section class="cin-row">
-                <div class="row-head"><div class="row-title">${posterHTML(mv, 'tab-poster')}<div><h4>${esc(mv.title)}</h4><p class="meta">${esc([mv.runtime ? mv.runtime + ' min' : '', mv.rating].filter(Boolean).join(' · '))}</p></div></div></div>
-                ${groupedTimes(byMovie.get(mi))}
+              const isOpen = mv.id === openMv;
+              const rid = `m-${slug(key)}-${slug(mv.id)}`;
+              const nCin = cinOf.get(mi).size;
+              const meta = [mv.runtime ? `${mv.runtime} min` : '', mv.rating, mv.genre].filter(Boolean).join(' · ');
+              return `<section class="cin-row acc mv-row"${isOpen ? ' data-open' : ''}>
+                <h4 class="row-h"><button class="row-toggle" data-crow="${esc(key)}|${esc(mv.id)}" aria-expanded="${isOpen}" aria-controls="${esc(rid)}">
+                  ${posterHTML(mv, 'tab-poster')}
+                  <span class="row-txt"><span class="row-name">${esc(mv.title)}</span><span class="meta mv-meta">${esc(meta)}</span><span class="meta row-sum">En ${nCin} ${nCin === 1 ? 'cine' : 'cines'}</span></span>
+                  ${chevron}
+                </button></h4>
+                ${isOpen ? `<div class="row-body" id="${esc(rid)}">${synHTML(mv)}${groupedTimes(byMovie.get(mi))}</div>` : ''}
               </section>`;
             })
             .join('');
@@ -993,6 +1008,7 @@
     state.open.add(cardKey);
     const rci = +sk.split('|')[1];
     if (DATA.movies.some((m) => m.id === cardKey)) state.rowOpen[cardKey] = rci;
+    else if (cardKey.startsWith('c-')) { const mv = DATA.movies[+sk.split('|')[2]]; if (mv) state.crowOpen[cardKey] = mv.id; }
     safeRender();
     const find = () => {
       const head = document.querySelector(`[data-head="${CSS.escape(cardKey)}"]`);
@@ -1057,6 +1073,40 @@
       if (snap && oldKey) { const s = sec(oldKey); slideClose(snap, s && s.querySelector('.row-h')); }
       if (!wasOpen) { const s = sec(rw.dataset.row); slideOpen(s && s.querySelector('.row-body')); }
       holdAnchor(() => document.querySelector(`[data-row="${CSS.escape(rw.dataset.row)}"]`), y0);
+      return;
+    }
+    const cr = e.target.closest('[data-crow]');
+    if (cr) {
+      // Película dentro de la tarjeta de un cine: mismo acordeón que los cines dentro de una película (uno abierto a la vez).
+      const [ck, mid] = cr.dataset.crow.split('|');
+      const wasOpen = cr.getAttribute('aria-expanded') === 'true';
+      const wrap = cr.closest('.cin-rows');
+      const oldRow = wrap && wrap.querySelector('.cin-row[data-open]');
+      const oldKey = oldRow && oldRow.querySelector('.row-toggle').dataset.crow;
+      const snap = oldRow && snapshotBody(oldRow.querySelector('.row-body'));
+      const y0 = cr.getBoundingClientRect().top;
+      state.crowOpen[ck] = wasOpen ? '' : mid;
+      const newRow = cr.closest('.cin-row');
+      const cin = DATA.cinemas.find((c) => 'c-' + c.id === ck);
+      let list = null;
+      if (!wasOpen && cin) list = filtered().filter((s) => DATA.cinemas[s[1]] === cin && DATA.movies[s[0]].id === mid);
+      if (newRow && (wasOpen || (list && list.length))) {
+        const setOpen = (row, on) => {
+          row.toggleAttribute('data-open', on);
+          row.querySelector('.row-toggle').setAttribute('aria-expanded', String(on));
+          const b = row.querySelector('.row-body');
+          if (!on && b) b.remove();
+        };
+        if (oldRow) setOpen(oldRow, false);
+        if (!wasOpen) {
+          setOpen(newRow, true);
+          newRow.querySelector('.row-h').insertAdjacentHTML('afterend', `<div class="row-body" id="${esc(cr.getAttribute('aria-controls'))}">${synHTML(DATA.movies.find((m) => m.id === mid))}${groupedTimes(list)}</div>`);
+        }
+      } else safeRender();
+      const sec = (k) => { const b = document.querySelector(`[data-crow="${CSS.escape(k)}"]`); return b && b.closest('.cin-row'); };
+      if (snap && oldKey) { const o = sec(oldKey); slideClose(snap, o && o.querySelector('.row-h')); }
+      if (!wasOpen) { const o = sec(cr.dataset.crow); slideOpen(o && o.querySelector('.row-body')); }
+      holdAnchor(() => document.querySelector(`[data-crow="${CSS.escape(cr.dataset.crow)}"]`), y0);
       return;
     }
     const g = e.target.closest('[data-goto]');

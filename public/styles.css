@@ -366,7 +366,8 @@ main { padding: 20px var(--side) 24px; }
 .syn-label { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text); }
 .synopsis { margin: 10px 0 2px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .syn .synopsis { margin: 0; }
-.card-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.card-actions { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.card-body > .synopsis:has(+ .card-actions) { margin-bottom: 0; } /* la dirección no suma aire: el de arriba y el de abajo de los botones es el mismo */
 .chain-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -12px 8px; padding: 2px 12px; }
 .chain-chips::-webkit-scrollbar { display: none; }
 .chain-chips .mark { margin-right: 0; width: 16px; height: 16px; border-radius: 4px; font-size: 8px; letter-spacing: 0; }
@@ -391,7 +392,7 @@ main { padding: 20px var(--side) 24px; }
 .row-toggle:hover .row-name, .row-toggle:hover .logo-mark { color: var(--accent); }
 .row-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .row-body { padding: 0 0 24px; }
-.row-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
+.row-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); } /* mismo marco que los botones del cine en su pestaña */
 .row-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 8px; }
 .row-title { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 220px; }
 .row-title .mark { margin-right: 0; width: 28px; height: 28px; font-size: 11px; border-radius: 8px; flex: none; }
@@ -580,7 +581,7 @@ main { padding: 20px var(--side) 24px; }
   position: sticky; top: var(--ctrl-h); z-index: 5; margin: 0; padding: 6px 2px;
   background: var(--bg); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
 }
-.tab-poster { width: 32px; height: 48px; flex: none; border-radius: 4px; object-fit: cover; background: #2a2520; font-size: 11px; color: var(--faint); display: grid; place-items: center; }
+.tab-poster { width: 48px; height: 72px; flex: none; border-radius: 4px; object-fit: cover; background: #2a2520; font-size: 11px; color: var(--faint); display: grid; place-items: center; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -735,3 +736,23 @@ button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor
 /* Mientras algo se desliza, el scroll lo sostiene el script (el del navegador pelearía con el nuestro) */
 html.sliding, html.sliding * { overflow-anchor: none; }
 .row-body, .card-body { display: flow-root; }
+
+/* Película dentro de la tarjeta de un cine: portada más grande y los mismos datos que en su pestaña (título, duración, tipo, cines) */
+.mv-row .row-toggle { align-items: center; gap: 14px; padding: 12px 2px; }
+.mv-row .row-txt { gap: 0; justify-content: center; }
+/* Sinopsis de la película abierta: divider arriba y abajo, como en su pestaña */
+.mv-row .syn { margin: 2px 0 16px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.mv-row .row-name { font-family: var(--display); font-size: 20px; line-height: 1.1; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; text-wrap: balance; }
+.mv-row .mv-meta { margin-top: 4px; color: var(--text); }
+.mv-row .row-sum { margin-top: 2px; }
+.mv-row .tab-poster { opacity: 1; transition: opacity var(--soft, .7s), filter var(--soft, .7s); }
+.cin-rows:has(.cin-row[data-open]) .mv-row:not([data-open]) .tab-poster { opacity: .5; filter: saturate(.5); }
+.cin-rows:has(.cin-row[data-open]) .mv-row:not([data-open]):is(:hover, :focus-within) .tab-poster { opacity: 1; filter: none; }
+@media (min-width: 720px) { .mv-row .tab-poster { width: 60px; height: 90px; } .mv-row .row-name { font-size: 22px; } }
+
+/* La última fila no suma su aire de cierre al de la tarjeta */
+.cin-rows > .cin-row:last-child .row-body { padding-bottom: 4px; }
+/* Sin dirección, los botones abren el cuerpo: el aire de arriba (relleno del cuerpo + este margen) iguala al de abajo */
+.card-body > .card-actions:first-child { margin-top: 2px; }
+/* Última película cerrada: su relleno de abajo no se suma al de la tarjeta */
+.cin-rows > .mv-row:last-child:not([data-open]) .row-toggle { padding-bottom: 0; }
