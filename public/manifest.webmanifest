@@ -1,0 +1,12 @@
+{
+  "name": "Erizo — cartelera de cines",
+  "short_name": "Erizo",
+  "description": "Horarios de todos los cines de CABA y GBA en un solo lugar.",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e0d0c",
+  "theme_color": "#4a0e15",
+  "icons": [{ "src": "apple-touch-icon.png", "sizes": "160x160", "type": "image/png", "purpose": "any" }]
+}
