@@ -33,9 +33,10 @@
   --accent-ink: #1a1206;
   --danger: #ff6b5b;
   --ok: #7fd18b;
-  --velvet: #2e2118; /* banner: marrón cálido de la familia del ámbar y del fondo */
+  --velvet: #271c14; /* banner: marrón cálido de la familia del ámbar y del fondo */
   --velvet-hi: #43301f;
   --velvet-lo: #1c140e;
+  --velvet-edge: color-mix(in srgb, var(--bg) 90%, var(--velvet)); /* los bordes del banner casi se funden con el fondo */
   --radius: 12px;
   --tap: 44px;
   --ctrl-h: 0px;
@@ -70,7 +71,7 @@ a { color: inherit; }
   position: relative;
   margin-bottom: 10px;
   padding: calc(env(safe-area-inset-top) + 12px) var(--side) 12px;
-  background: var(--velvet);
+  background: linear-gradient(90deg, var(--velvet-edge) 0%, var(--velvet) 34%, var(--velvet) 66%, var(--velvet-edge) 100%);
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'brand stamp' 'status status';
   align-items: center; gap: 12px 12px;
 }
@@ -94,7 +95,7 @@ a { color: inherit; }
 }
 /* Sello de actualización: entrada de cine en el rojo de la flor, letras claras; el punto y el troquel son huecos que dejan ver el banner; punto "en vivo" y troquel */
 .updated {
-  --r: 5px; --ink: var(--accent-ink); --hole: var(--velvet); flex: none; margin: 0; padding: 7px 18px 7px 14px; display: inline-flex; align-items: center; gap: 10px;
+  --r: 5px; --ink: var(--accent-ink); --hole: var(--velvet-edge); flex: none; margin: 0; padding: 7px 18px 7px 14px; display: inline-flex; align-items: center; gap: 10px;
   border: 0; cursor: pointer; text-align: left; background: var(--accent); /* el ámbar de resalte de la página, como la flor del isotipo */ color: var(--ink);
   font-family: var(--display); line-height: 1; text-transform: uppercase;
   transform: rotate(-2deg); transition: transform .18s cubic-bezier(.22, 1, .36, 1);
