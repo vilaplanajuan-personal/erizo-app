@@ -214,6 +214,7 @@
   }
 
   // ---------- iconos ----------
+  const calIcon = '<svg class="cal" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h2v2h6V2h2v2h3a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3Zm-2 8v9h14v-9Zm0-4v2h14V6Z"/></svg>';
   const chevron = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5 5.5 9l1.4-1.4 5.1 5.1 5.1-5.1L18.5 9z"/></svg>';
   const shareIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1Z"/></svg>';
   const extIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3ZM5 5h6v2H5v12h12v-6h2v8H3V5h2Z"/></svg>';
@@ -248,7 +249,7 @@
         const flag = empty ? 'sin horarios' : partial ? 'cartelera parcial' : '';
         // En pantallas angostas: nombre corto ("Jue").
         const short = l.name === 'Hoy' ? 'Hoy' : l.name === 'Mañana' ? (days.length <= 6 ? '<span class="m-full">Mañana</span><span class="m-abbr">Mañ</span>' : 'Mañ') : WD[new Date(d + 'T12:00:00Z').getUTCDay()];
-        return `<button class="day${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${l.sub}</small>${flag ? '<i class="day-dot" aria-hidden="true"></i>' : ''}</button>`;
+        return `<button class="day${empty ? ' no-shows' : partial ? ' partial' : ''}" data-day="${d}" aria-pressed="${d === state.day}" aria-label="${l.name} ${l.sub}${flag ? ', ' + flag : ''}"><b><span class="full">${l.name}</span><span class="short">${short}</span></b><small>${calIcon}${l.sub}</small>${flag ? '<i class="day-dot" aria-hidden="true"></i>' : ''}</button>`;
       })
       .join('');
     $('#days-legend').innerHTML =
@@ -285,8 +286,6 @@
     badge.textContent = n || '';
     const el = $('#filters');
     el.innerHTML = [
-      `<button class="chip" data-act="now" aria-pressed="${state.now}" title="Funciones de los próximos ${NOW_WINDOW} minutos">Ahora</button>`,
-      zones.length ? '<span class="grp-lab" id="zone-lab">Zona</span>' : '',
       ...zones.map((z) => `<button class="chip" data-zone="${z}" aria-pressed="${state.zones.has(z)}" aria-label="${z === 'CABA' ? 'CABA' : 'Zona ' + z}">${z}</button>`),
       hasFilters() ? `<button class="chip clear" data-act="clear" aria-label="Limpiar todos los filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z"/></svg>Limpiar</button>` : '',
     ].join('');
@@ -313,7 +312,11 @@
       <div class="group" role="group" aria-labelledby="g-lang"><h3 id="g-lang">Idioma</h3><div class="opts">${LANG_OPTS.map(([v, l]) => opt('data-lang', v, l, state.lang === v, cnt({ lang: v }), v === '')).join('')}</div></div>`;
     const total = filtered().length;
     const done = $('#sheet-done');
-    done.textContent = total ? `Ver ${total} ${total === 1 ? 'función' : 'funciones'}` : activeFilterCount() ? 'Sin funciones · Quitar filtros' : 'Sin funciones';
+    const prev = done.dataset.n;
+    done.innerHTML = total ? `Ver <b>${total}</b> ${total === 1 ? 'función' : 'funciones'}` : activeFilterCount() ? 'Sin funciones · Quitar filtros' : 'Sin funciones';
+    done.dataset.n = String(total);
+    const num = done.querySelector('b');
+    if (num && prev !== undefined && prev !== String(total)) num.classList.add('tick'); // el número se acomoda al cambiar
     done.dataset.zero = !total && activeFilterCount() ? '1' : '';
     restoreFocus(fk);
   }
@@ -348,6 +351,18 @@
   function chainMark(chain) {
     const c = CHAINS[chain] || { abbr: chain.slice(0, 2).toUpperCase(), color: '#555', ink: '#fff' };
     return `<span class="mark" style="--c:${c.color};--ink:${c.ink}" title="${esc(chain)}" aria-hidden="true">${esc(c.abbr)}</span>`;
+  }
+  // Logo de la cadena en monocromo (máscara: toma el color del texto que lo rodea).
+  const LOGOS = { Atlas: ['atlas', 14], Cinemark: ['cinemark', 10], 'Cinépolis': ['cinepolis', 12], Multiplex: ['multiplex', 15], Showcase: ['showcase', 6.5] };
+  const LOGO_AR = { atlas: 409 / 110, cinemark: 408 / 58, cinepolis: 408 / 93, multiplex: 408 / 105, showcase: 408 / 25 };
+  function chainLogo(chain, inline) {
+    const l = LOGOS[chain];
+    if (!l) return `<span class="logo-txt">${esc(chain)}</span>`;
+    // En el cartel del encabezado Atlas se ve más grande que el resto: su SVG tiene aire arriba y letras altas
+    // de punta a punta. 12px de caja dejan unos 9.5px de tinta, la altura de las mayúsculas del nombre.
+    const h = inline && chain === 'Atlas' ? 12 : l[1];
+    const w = Math.round(h * LOGO_AR[l[0]]);
+    return `<span class="logo-mark" role="img" aria-label="${esc(chain)}" style="--logo:url(logos/${l[0]}.svg);--lh:${h}px;--lw:${w}px"></span>`;
   }
   function whereText(cin) {
     const area = norm(cin.area) === norm(shortName(cin)) ? '' : cin.area;
@@ -535,8 +550,7 @@
                 const first = list.reduce((m, x) => (x[3] < m ? x[3] : m), list[0][3]);
                 return `${head}<section class="cin-row acc"${isOpen ? ' data-open' : ''} data-z="${esc(g)}" data-q="${esc(norm(`${cin.name} ${cin.area} ${cin.zone}`))}">
                   <h4 class="row-h"><button class="row-toggle" data-row="${esc(mv.id)}|${ci}" aria-expanded="${isOpen}" aria-controls="${esc(rid)}">
-                    ${chainMark(cin.chain)}
-                    <span class="row-txt"><span class="row-name">${esc(cin.chain)} ${esc(shortName(cin))}</span><span class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</span><span class="meta row-sum">${list.length} ${list.length === 1 ? 'función' : 'funciones'} · desde ${esc(first)}</span></span>
+                    <span class="row-txt">${chainLogo(cin.chain)}<span class="row-name">${esc(shortName(cin))}</span><span class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</span><span class="meta row-sum">${list.length} ${list.length === 1 ? 'función' : 'funciones'} · desde ${esc(first)}</span></span>
                     ${chevron}
                   </button></h4>
                   ${isOpen ? `<div class="row-body" id="${esc(rid)}"><div class="row-links">${cinLinks(cin)}</div>${groupedTimes(list)}</div>` : ''}
@@ -551,10 +565,11 @@
                 ? `<div class="zone-jump" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div>`
                 : '';
             body = `<div class="card-body" id="${bodyId}">
+              <div class="card-pin"><button class="pin-bar" data-toggle="${esc(mv.id)}" tabindex="-1" aria-label="Cerrar ${esc(mv.title)}"><span class="pin-ttl">${esc(mv.title)}</span><span class="pin-sub">${nCin} ${nCin === 1 ? 'cine' : 'cines'}</span>${chevron}</button></div>
               ${mv.synopsis ? `<p class="synopsis">${esc(mv.synopsis)}</p>` : ''}
               <div class="card-tools">
               ${chainChips}
-              ${rowsOrder.length > 6 ? `<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio" aria-label="Buscar cine o barrio para ${esc(mv.title)}" autocomplete="off" enterkeyhint="go" /></label>` : ''}
+              ${`<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio" aria-label="Buscar cine o barrio para ${esc(mv.title)}" autocomplete="off" enterkeyhint="go" /></label>`}
               ${zoneJump}
               </div>
               <p class="cin-empty" data-cin-empty="${esc(mv.id)}" hidden>Ningún cine coincide.</p>
@@ -731,15 +746,22 @@
   function renderStatus() {
     const entries = Object.entries(DATA.sources || {});
     const okN = entries.reduce((a, [, v]) => a + (v.cinemas || 0), 0);
-    const bad = entries.filter(([, v]) => !v.ok);
-    const head = `Buscamos en ${okN} cines${bad.length ? ` · ${bad.length} ${bad.length === 1 ? 'cadena' : 'cadenas'} con datos viejos` : ''}`;
-    const badge = ([k, v]) => {
-      const n = v.cinemas != null ? v.cinemas : '';
-      return v.ok
-        ? `<li class="src ok" aria-label="${esc(k)}: ${n} cines consultados"><i class="dot" aria-hidden="true"></i><span class="src-name">${esc(k)}</span><span class="src-c">${n}</span></li>`
-        : `<li class="src bad" aria-label="${esc(k)}: sin datos nuevos${v.at ? `, datos de ${esc(ago(v.at))}` : ''}"><i class="dot" aria-hidden="true"></i><span class="src-name">${esc(k)}</span><span class="src-note">sin datos nuevos</span></li>`;
-    };
-    $('#status').innerHTML = `<p class="status-head">${esc(head)}</p><ul class="src-list">${entries.map(badge).join('')}</ul>`;
+    const bad = new Set(entries.filter(([, v]) => !v.ok).map(([k]) => k));
+    const head = `Buscamos en ${okN} cines${bad.size ? ` · ${bad.size} ${bad.size === 1 ? 'cadena' : 'cadenas'} con datos viejos` : ''}`;
+    // Los cines de todas las cadenas, intercalados para que el cartel varíe: marca y después el lugar.
+    const byChain = new Map();
+    for (const c of DATA.cinemas) (byChain.get(c.chain) || byChain.set(c.chain, []).get(c.chain)).push(c);
+    const lists = [...byChain.values()];
+    const mixed = [];
+    for (let i = 0; lists.some((l) => i < l.length); i++) for (const l of lists) if (i < l.length) mixed.push(l[i]);
+    const item = (c) => `<span class="mq-i${bad.has(c.chain) ? ' bad' : ''}">${chainLogo(c.chain, true)}<span>${esc(shortName(c))}</span></span>`;
+    const set = mixed.map(item).join('');
+    $('#status').innerHTML = `<span class="vh">${esc(head)}</span><div class="mq" aria-hidden="true"><div class="mq-set">${set}</div><div class="mq-set" aria-hidden="true">${set}</div></div>`;
+    // Velocidad constante (~18 px/s) sin importar cuántos cines haya.
+    requestAnimationFrame(() => {
+      const w = $('#status .mq-set');
+      if (w && w.offsetWidth) $('#status .mq').style.setProperty('--dur', Math.round(w.offsetWidth / 18) + 's');
+    });
   }
   function renderFoot() {
     renderStatus();
@@ -939,7 +961,10 @@
     else if (d.toggle || d.head) {
       const k = d.toggle || d.head;
       // Una tarjeta abierta a la vez por vista: abrir una cierra la otra.
-      if (state.open.has(k)) state.open.delete(k);
+      if (state.open.has(k)) {
+        state.open.delete(k);
+        if (t.classList.contains('pin-bar')) reveal = k; // cerrada desde la barra fija: volvemos a su cabecera
+      }
       else {
         const isC = (x) => x.startsWith('c-');
         [...state.open].forEach((x) => { if (isC(x) === isC(k)) state.open.delete(x); });
@@ -1095,28 +1120,53 @@
     true,
   );
 
-  // ---------- barra de controles: se esconde al bajar, vuelve al subir ----------
+  // ---------- barra de controles: siempre fija; al bajar pasa a una versión reducida ----------
   const controls = $('.controls');
-  let lastY = window.scrollY;
+  const COMPACT_ON = 160; // scroll a partir del cual se reduce
+  const COMPACT_OFF = 70; // y al que vuelve a la versión completa (histéresis: sin parpadeo)
   function setCtrlH() {
-    document.documentElement.style.setProperty('--ctrl-h', controls.classList.contains('away') ? '0px' : controls.offsetHeight + 'px');
+    document.documentElement.style.setProperty('--ctrl-h', controls.offsetHeight + 'px');
   }
-  window.addEventListener(
-    'scroll',
-    () => {
-      const y = window.scrollY;
-      const dy = y - lastY;
-      if (Math.abs(dy) < 8) return;
-      controls.classList.toggle('away', dy > 0 && y > 200 && !controls.contains(document.activeElement));
-      setCtrlH();
-      lastY = y;
-    },
-    { passive: true },
-  );
-  controls.addEventListener('focusin', () => {
-    controls.classList.remove('away');
-    setCtrlH();
-  });
+  // La versión reducida es más baja: el margen inferior compensa la diferencia para que el contenido no salte.
+  function setCompact(on) {
+    if (controls.classList.contains('compact') === on) return;
+    let delta = 0;
+    if (on) {
+      // Medimos ambas versiones sin animar; después se vuelve a la actual y se anima de verdad.
+      controls.classList.add('measuring');
+      controls.style.marginBottom = '';
+      const full = controls.offsetHeight;
+      controls.classList.add('compact');
+      delta = Math.max(0, full - controls.offsetHeight);
+      controls.classList.remove('compact');
+      controls.offsetHeight; // fija el estado completo antes de animar
+      controls.classList.remove('measuring');
+    }
+    controls.classList.toggle('compact', on);
+    controls.style.marginBottom = on ? delta + 'px' : '';
+    // --ctrl-h se actualiza cuando termina la animación (antes la altura todavía está a mitad de camino).
+    clearTimeout(setCompact.t);
+    setCompact.t = setTimeout(setCtrlH, 360);
+  }
+  const syncCompact = () => setCompact(window.scrollY > (controls.classList.contains('compact') ? COMPACT_OFF : COMPACT_ON));
+  window.addEventListener('scroll', syncCompact, { passive: true });
+  syncCompact();
+  // Barra fija de la película abierta: aparece cuando su cabecera ya salió de pantalla.
+  let pinRaf = 0;
+  function updatePins() {
+    pinRaf = 0;
+    const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctrl-h')) || 0;
+    document.querySelectorAll('.card[data-open] .pin-bar').forEach((b) => {
+      const head = b.closest('.card').querySelector('.card-head');
+      const on = head.getBoundingClientRect().bottom < top + 8;
+      b.classList.toggle('pinned', on);
+      b.tabIndex = on ? 0 : -1;
+    });
+  }
+  const queuePins = () => { if (!pinRaf) pinRaf = requestAnimationFrame(updatePins); };
+  window.addEventListener('scroll', queuePins, { passive: true });
+  window.addEventListener('resize', queuePins);
+  new MutationObserver(queuePins).observe($('#list'), { childList: true });
   $('#filters').addEventListener('scroll', updateMore, { passive: true });
   window.addEventListener('resize', () => {
     updateMore();
