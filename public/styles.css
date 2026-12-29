@@ -354,8 +354,11 @@ main { padding: 20px var(--side) 24px; }
 .card[data-open] > .card-head .chev, .cin-row[data-open] > .row-h .chev { transform: rotate(180deg); }
 .meta { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .next { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.cin-card { grid-template-columns: auto 1fr; }
-.cin-card > .mark { width: 40px; height: 40px; border-radius: 10px; font-size: 13px; margin-top: 4px; }
+.cin-card { grid-template-columns: minmax(0, 1fr); padding: 14px 14px 12px; }
+.cin-card .logo-mark { margin-bottom: 10px; color: var(--muted); transition: color .2s; }
+.card:hover > .cin-card .logo-mark, .card[data-open] > .cin-card .logo-mark { color: var(--accent); }
+.cin-card .card-info > .meta:nth-of-type(1) { color: var(--text); }
+.cin-card .card-info > .meta:nth-of-type(2) { color: var(--faint); }
 .chain-name { font-family: var(--font); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); margin-left: 4px; }
 
 .card-body { padding: 10px 12px 12px; border-top: 1px solid var(--line); }
@@ -627,6 +630,27 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
   .card-head:not(.cin-card) h2 .chev { display: none; }
   .card-head:not(.cin-card) .chev-side { display: block; grid-area: chev; align-self: center; }
   .card-head:not(.cin-card) .chev-side .chev { width: 24px; height: 24px; }
+  /* Cines: la misma tira que las películas, con la marca arriba del nombre y sin póster */
+  .cin-card {
+    grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 20px; row-gap: 0; align-items: start; padding: 16px;
+    grid-template-areas: 'logo next chev' 'title next chev' 'meta next chev' 'meta2 next chev';
+  }
+  .cin-card > .card-info { display: contents; }
+  .cin-card .logo-mark { grid-area: logo; align-self: end; }
+  .cin-card h3 { grid-area: title; }
+  .cin-card .card-toggle { min-height: 0; }
+  .cin-card .card-info > .meta { margin: 4px 0 0; }
+  .cin-card .card-info > .meta:nth-of-type(1) { grid-area: meta; }
+  .cin-card .card-info > .meta:nth-of-type(2) { grid-area: meta2; }
+  .cin-card .next-wrap { grid-area: next; align-self: center; width: clamp(300px, 42vw, 500px); }
+  .cin-card .next { display: flex; justify-content: flex-end; flex-wrap: nowrap; gap: 8px; margin: 0; }
+  .cin-card .next > * { flex: 0 0 calc((100% - 16px) / 3); min-width: 0; }
+  .cin-card .next .time.mini { min-width: 0; }
+  .cin-card .next .time small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cin-card .show-all { display: none; }
+  .cin-card h3 .chev { display: none; }
+  .cin-card .chev-side { display: block; grid-area: chev; align-self: center; }
+  .cin-card .chev-side .chev { width: 24px; height: 24px; }
 }
 
 /* Chapa de resumen: botón que lleva a la misma función dentro de la lista */

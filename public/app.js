@@ -623,12 +623,13 @@
         }
         return `${zoneHead}<article class="card"${open ? ' data-open' : ''}>
           <div class="card-head cin-card" data-head="${esc(key)}">
-            ${chainMark(cin.chain)}
             <div class="card-info">
-              <h3><button class="card-toggle" data-toggle="${esc(key)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span class="tw"><span class="ttl">${esc(shortName(cin))}</span><i class="ul" aria-hidden="true"></i> <span class="chain-name">${esc(cin.chain)}</span></span>${chevron}</button></h3>
+              ${chainLogo(cin.chain)}
+              <h3><button class="card-toggle" data-toggle="${esc(key)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span class="tw"><span class="ttl">${esc(shortName(cin))}</span><i class="ul" aria-hidden="true"></i></span>${chevron}</button></h3>
               <p class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</p>
               <p class="meta">${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</p>
-              <div class="next">${nextLinks(list, (s) => DATA.movies[s[0]].title, key)}</div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(key)}" aria-label="Ver las ${byMovie.size} películas de ${esc(cin.name)}">Ver las ${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</button>`}
+              <div class="next-wrap"><div class="next">${nextLinks(list, (s) => DATA.movies[s[0]].title, key)}</div></div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(key)}" aria-label="Ver las ${byMovie.size} películas de ${esc(cin.name)}">Ver las ${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</button>`}
+              <span class="chev-side" aria-hidden="true">${chevron}</span>
             </div>
           </div>${body}
         </article>`;
