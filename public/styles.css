@@ -779,3 +779,62 @@ html.sliding, html.sliding * { overflow-anchor: none; }
 .card-body > .card-actions:first-child { margin-top: 2px; }
 /* Última película cerrada: su relleno de abajo no se suma al de la tarjeta */
 .cin-rows > .mv-row:last-child:not([data-open]) .row-toggle { padding-bottom: 0; }
+
+/* ---------- pantalla de inicio ---------- */
+/* El estado base es el final (todo a la vista); las animaciones parten de un "from". Sin animación o con movimiento reducido
+   se ve la pantalla completa y se puede entrar de inmediato. Orden: ERIZO, la primera frase se escribe, entra "genio" con un
+   resaltado y, juntos, aparecen el iso arriba y el botón abajo. */
+.intro {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; overflow: hidden; outline: 0;
+  padding: calc(env(safe-area-inset-top) + 16px) 20px calc(env(safe-area-inset-bottom) + 16px);
+  background: var(--bg); transition: opacity .45s ease, visibility .45s;
+}
+.intro.leaving { opacity: 0; visibility: hidden; }
+/* Fluido: el mouse (o el dedo) pinta en un canvas de baja resolución, que al estirarse queda suave */
+.intro-fluid { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.intro-body { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 560px; }
+.intro-iso {
+  flex: none; width: 76px; height: 76px; margin: -18px 0 12px;
+  background: #fff3df url('logo.png') center / contain no-repeat; background-blend-mode: multiply;
+  -webkit-mask: url('logo.png') center / contain no-repeat; mask: url('logo.png') center / contain no-repeat;
+  animation: i-pop .7s cubic-bezier(.22, 1, .36, 1) 3.9s both;
+}
+.intro-word { margin: 0 0 22px; padding-left: .45em; font-family: var(--display); font-weight: 800; font-size: 28px; line-height: .9; letter-spacing: .45em; text-transform: uppercase; color: #fff3df; animation: i-rise .6s ease-out 3.9s both; }
+.intro-line { margin: 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; line-height: .95; letter-spacing: .01em; text-wrap: balance; }
+.intro-line.l1 { font-size: clamp(30px, 8.5vw, 52px); color: #fff3df; }
+.intro-line.l1 { --d: .4s; }
+.intro-line.l2 { --d: 1.9s; }
+.intro-line .ch { display: inline-block; white-space: pre; animation: i-type .01s linear both; animation-delay: calc(var(--d) + var(--i) * .05s); }
+.intro-line.l2 { margin-top: 4px; font-size: clamp(56px, 17vw, 112px); color: var(--accent); }
+/* Resaltado sutil: una franja de ámbar muy suave que se corre bajo la palabra, como un marcador */
+.intro-line.l2 > span { position: relative; display: inline-block; padding: 0 .08em; }
+.intro-line.l2 > span::before { content: ''; position: absolute; inset: 14% 0 6%; z-index: -1; background: rgba(255, 181, 71, .13); border-radius: 6px; transform-origin: left; animation: i-mark .8s cubic-bezier(.65, 0, .25, 1) 2.75s both; }
+.intro-cta {
+  position: relative; overflow: hidden; margin-top: 30px; min-height: 56px; padding: 0 30px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink);
+  font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; will-change: translate, scale;
+  /* Propiedades sueltas (translate/scale/rotate): no chocan con la entrada y se animan solas, con transición suave */
+  transition: translate .55s cubic-bezier(.22, 1, .36, 1), scale .55s cubic-bezier(.22, 1, .36, 1), filter .4s ease;
+  animation: i-rise .6s ease-out 3.9s backwards, i-pulse 2.4s ease-out 5s infinite;
+}
+/* Brillo: una franja de luz que cruza el botón al aparecer y otra vez cada vez que se lo apunta; el pulso suma un resplandor */
+.intro-cta::before { content: ''; position: absolute; top: 0; bottom: 0; width: 42%; left: -60%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent); animation: i-sheen .9s ease-in-out 4.5s both; }
+/* Al apuntarlo: se levanta, crece, se sacude un poco (gira a un lado y al otro) y el brillo lo vuelve a cruzar */
+.intro-cta:hover, .intro-cta:focus-visible { translate: 0 -3px; scale: 1.06; filter: brightness(1.08) saturate(1.1); animation: i-rise .6s ease-out 3.9s backwards, i-pulse 2.4s ease-out 5s infinite, i-wiggle .7s ease-in-out; }
+.intro-cta:hover::before, .intro-cta:focus-visible::before { animation: i-sheen .8s ease-in-out both; }
+.intro-cta:active { translate: 0 0; scale: .97; }
+.intro-cta:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; }
+/* Un toque en cualquier parte salta la secuencia */
+.intro.skip *, .intro.skip { animation-delay: 0s !important; animation-duration: .01s !important; }
+.intro.skip .intro-cta { animation-duration: .01s, 2.4s !important; animation-delay: 0s, .6s !important; }
+.intro.skip .intro-cta:hover { animation-duration: .01s, 2.4s, .7s !important; animation-delay: 0s, .6s, 0s !important; }
+.intro.skip .intro-line.l2 > span::before, .intro.skip .intro-cta::before { animation-delay: 0s !important; animation-duration: .01s !important; }
+@keyframes i-pop { from { opacity: 0; transform: translateY(10px) scale(.9); } }
+@keyframes i-type { from { opacity: 0; } }
+@keyframes i-slam { from { opacity: 0; transform: scale(1.35); } }
+@keyframes i-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes i-mark { from { transform: scaleX(0); } }
+@keyframes i-wiggle { 0% { rotate: 0deg; } 20% { rotate: -5deg; } 45% { rotate: 4deg; } 70% { rotate: -2.5deg; } 100% { rotate: 0deg; } }
+@keyframes i-sheen { from { left: -60%; } to { left: 130%; } }
+@keyframes i-pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 181, 71, .55), 0 0 18px rgba(255, 190, 90, .35); } 70%, 100% { box-shadow: 0 0 0 18px rgba(255, 181, 71, 0), 0 0 30px rgba(255, 190, 90, 0); } }
+@media (prefers-reduced-motion: reduce) { .intro *, .intro { animation: none !important; transition: none !important; } .intro-cta::before { display: none; } }
+@media (max-height: 560px) { .intro-iso { width: 56px; height: 56px; } .intro-line.l2 { font-size: 46px; } .intro-word { margin-bottom: 12px; font-size: 22px; } .intro-cta { margin-top: 16px; min-height: 48px; } }
