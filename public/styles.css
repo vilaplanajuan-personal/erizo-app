@@ -319,14 +319,29 @@ main { padding: 20px var(--side) 24px; }
 .stale-note { border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
 .stale-note svg { flex: none; width: 16px; height: 16px; fill: var(--faint); margin-top: 2px; }
 .coverage {
-  padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--surface); font-size: 13px; color: var(--muted);
+  display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--bg)); background: color-mix(in srgb, var(--accent) 11%, var(--bg));
+  font-size: 13px; color: var(--muted); /* aviso: ámbar suave, distinto del fondo de las tarjetas */
 }
-.coverage p { margin: 0; }
-.coverage b { color: var(--text); }
-.coverage details { margin-top: 6px; }
-.coverage summary { cursor: pointer; color: var(--text); font-size: 13px; padding: 6px 0; min-height: 32px; }
-.coverage details p { font-size: 13px; margin-top: 4px; max-width: 70ch; }
+.coverage p, .cov-sub { margin: 0; }
+.coverage .day-q { position: static; flex: none; width: 18px; height: 18px; font-size: 12px; }
+.cov-title { flex: 1; min-width: 0; margin: 0; font-family: var(--display); font-size: 19px; line-height: 1.1; font-weight: 800; letter-spacing: .01em; text-transform: uppercase; color: var(--text); text-wrap: balance; }
+.cov-cta { flex: none; min-height: 36px; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cov-cta:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+/* Ventana con el detalle: una línea por cadena y, debajo, el porqué */
+#covmodal .sheet-head { padding-right: 16px; }
+#covmodal .sheet-head h2 { font-size: 26px; line-height: 1.05; text-wrap: balance; }
+.cov-sub { margin-top: 18px; font-size: 14px; color: var(--muted); }
+.cov-list { list-style: none; margin: 14px 0 0; padding: 0; }
+.cov-list li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.cov-list li:first-child { border-top: 0; }
+.cov-list .logo-mark { margin: 0; color: var(--text); }
+.cov-state { color: var(--text); font-size: 14px; line-height: 1.35; }
+.cov-state small { display: block; margin-top: 1px; font-size: 12.5px; color: var(--faint); }
+.cov-why { display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; font-family: var(--display); font-size: 18px; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--text); font-weight: 700; }
+.cov-why::after { content: ''; flex: 1; border-top: 2px dotted var(--line); }
+.cov-why-t { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+@media (max-width: 420px) { .coverage { flex-wrap: wrap; } .cov-title { flex: 1 1 calc(100% - 40px); } .cov-cta { margin-left: 28px; } }
 
 /* ---------- tarjetas ---------- */
 .card {

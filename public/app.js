@@ -310,6 +310,26 @@
     restoreFocus(fk);
   }
 
+  let covOpener = null;
+  function openCov() {
+    if (!covModal) return;
+    covOpener = document.activeElement;
+    $('#cov-body').innerHTML = `${covModal.detail}<h3 class="cov-why">Por qué</h3><p class="cov-why-t">${esc(covWhy)}</p>`;
+    $('#cov-title').innerHTML = covModal.title;
+    $('#covmodal').hidden = false;
+    document.body.classList.add('lock');
+    INERT_SEL.forEach((x) => { const el = $(x); if (el) el.inert = true; });
+    $('#cov-title').focus();
+  }
+  function closeCov() {
+    const m = $('#covmodal');
+    if (m.hidden) return;
+    m.hidden = true;
+    document.body.classList.remove('lock');
+    INERT_SEL.forEach((x) => { const el = $(x); if (el) el.inert = false; });
+    const back = document.querySelector('[data-act="cov"]') || covOpener;
+    if (back) back.focus({ preventScroll: true });
+  }
   let sheetOpener = null;
   const INERT_SEL = ['.top', '.searchbar', '.controls', 'main', '#foot'];
   function openSheet() {
@@ -654,15 +674,20 @@
 
   // Aviso de día incompleto: una línea, con el porqué a pedido.
   const listJoin = (a) => (a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]);
+  let covModal = null; // contenido de la ventana del aviso, armado en cada render
+  let covWhy = '';
   function coverageHTML() {
+    covModal = null;
     const l0 = dayLabel(state.day, NOW.date);
     const dayName = l0.name === 'Mañana' ? 'mañana' : l0.name + ' ' + l0.sub;
-    const why = 'Los cines publican la programación con pocos días de anticipación (los estrenos son los jueves) y en feriados algunos cierran o abren menos salas. Erizo se actualiza cada 30 minutos: este día se completa solo cuando lo carguen.';
+    covWhy = 'Los cines publican la programación con pocos días de anticipación (los estrenos son los jueves) y en feriados algunos cierran o abren menos salas. Erizo se actualiza cada 30 minutos: este día se completa solo cuando lo carguen.';
+    // En la lista solo va el aviso (signo, título y un botón); el detalle completo se abre en una ventana.
+    const bar = (title, detail) => {
+      covModal = { title, detail };
+      return `<div class="coverage" role="note"><i class="day-q" aria-hidden="true">?</i><p class="cov-title">${title}</p><button class="ghost cov-cta" data-act="cov" aria-haspopup="dialog">Ver detalles</button></div>`;
+    };
     if (!DATA.shows.some((s) => s[2] === state.day)) {
-      return `<div class="coverage" role="note">
-        <p><b>Todavía no hay horarios para ${esc(dayName)}.</b> Ningún cine publicó funciones para este día.</p>
-        <details><summary>Por qué</summary><p>${esc(why)}</p></details>
-      </div>`;
+      return bar(`Todavía no hay horarios para ${esc(dayName)}`, `<p class="cov-sub">Ningún cine publicó funciones para este día.</p>`) + '';
     }
     const cov = DATA.coverage && DATA.coverage[state.day];
     if (!cov) return '';
@@ -670,14 +695,13 @@
     const missing = cov.missing.filter(inFilter);
     const low = cov.low.filter((x) => inFilter(x.chain));
     if (!missing.length && !low.length) return '';
-    const parts = [];
-    if (missing.length) parts.push(`${listJoin(missing)} ${missing.length === 1 ? 'todavía no publicó' : 'todavía no publicaron'} horarios`);
-    if (low.length) parts.push(`${listJoin(low.map((x) => x.chain))} ${low.length === 1 ? 'cargó' : 'cargaron'} pocas funciones`);
-    const detail = low.map((x) => `${x.chain}: ${x.n} funciones cargadas; lo habitual son unas ${x.usual}.`).join(' ');
-    return `<div class="coverage" role="note">
-      <p><b>Cartelera parcial para ${esc(dayName)}.</b> ${esc(parts.join('; '))}.</p>
-      <details><summary>Por qué</summary><p>${esc(detail ? detail + ' ' + why : why)}</p></details>
-    </div>`;
+    // Una línea por cadena: la marca a la izquierda y qué le pasa a la derecha.
+    const li = (chain, state_, note) => `<li>${chainLogo(chain)}<span class="cov-state">${esc(state_)}${note ? `<small>${esc(note)}</small>` : ''}</span></li>`;
+    const rows = [
+      ...missing.map((c) => li(c, 'Todavía no publicó horarios')),
+      ...low.map((x) => li(x.chain, 'Cargó pocas funciones', `${x.n} cargadas; lo habitual son unas ${x.usual}`)),
+    ].join('');
+    return bar(`Cartelera parcial para ${esc(dayName)}`, `<ul class="cov-list">${rows}</ul>`);
   }
 
   // ---------- estado vacío: qué filtro lo causa y cómo salir ----------
@@ -1167,7 +1191,16 @@
       applyDrop(d.drop);
       savePrefs();
     }
-    else if (d.act === 'sheet') {
+    else if (d.act === 'tip') {
+      if (dayTip.hidden) showDayTip(t); else hideDayTip();
+      return;
+    } else if (d.act === 'cov') {
+      openCov();
+      return;
+    } else if (d.act === 'cov-close') {
+      closeCov();
+      return;
+    } else if (d.act === 'sheet') {
       openSheet();
       return;
     } else if (d.act === 'now') {
@@ -1216,11 +1249,16 @@
   $('#sheet').addEventListener('click', (e) => {
     if (e.target.id === 'sheet') closeSheet();
   });
+  $('#covmodal').addEventListener('click', (e) => {
+    if (e.target.id === 'covmodal') closeCov();
+  });
   document.addEventListener('keydown', (e) => {
-    const sh = $('#sheet');
+    const cm = $('#covmodal');
+    const sh = cm.hidden ? $('#sheet') : cm;
     if (sh.hidden) return;
     if (e.key === 'Escape') {
-      closeSheet();
+      if (sh === cm) closeCov();
+      else closeSheet();
       return;
     }
     if (e.key !== 'Tab') return;
@@ -1228,7 +1266,7 @@
     const f = [...sh.querySelectorAll('button:not([disabled])')];
     if (!f.length) return;
     const a = document.activeElement;
-    if (e.shiftKey && (a === f[0] || a === $('#sheet-title') || !sh.contains(a))) {
+    if (e.shiftKey && (a === f[0] || a === $('#sheet-title') || a === $('#cov-title') || !sh.contains(a))) {
       f[f.length - 1].focus();
       e.preventDefault();
     } else if (!e.shiftKey && (a === f[f.length - 1] || !sh.contains(a))) {
