@@ -377,7 +377,7 @@ main { padding: 20px var(--side) 24px; }
 .card[data-open] > .card-head .chev, .cin-row[data-open] > .row-h .chev { transform: rotate(180deg); }
 .meta { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .next { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.cin-card { grid-template-columns: minmax(0, 1fr); padding: 14px 14px 12px; }
+.cin-card { grid-template-columns: minmax(0, 1fr); padding: 10px; } /* el mismo marco que la tarjeta de película */
 .cin-card .logo-mark { margin-bottom: 10px; color: var(--muted); transition: color .2s; }
 .card:hover > .cin-card .logo-mark, .card[data-open] > .cin-card .logo-mark { color: var(--accent); }
 .cin-card .card-info > .meta:nth-of-type(1) { color: var(--text); }
@@ -656,7 +656,7 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
   .card-head:not(.cin-card) .chev-side .chev { width: 24px; height: 24px; }
   /* Cines: la misma tira que las películas, con la marca arriba del nombre y sin póster */
   .cin-card {
-    grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 20px; row-gap: 0; align-items: start; padding: 16px;
+    grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 20px; row-gap: 0; align-items: start; padding: 14px 16px;
     grid-template-areas: 'logo next chev' 'title next chev' 'meta next chev' 'meta2 next chev';
   }
   .cin-card > .card-info { display: contents; }
@@ -914,3 +914,17 @@ html.sliding, html.sliding * { overflow-anchor: none; }
   .card-head:not(.cin-card) > .poster { grid-row: 1 / 5; align-self: stretch; height: auto; aspect-ratio: auto; min-height: 126px; width: 84px; }
 }
 @media (max-width: 359px) { .nx-more { display: none; } }
+
+@media (max-width: 719px) {
+  .cin-card .card-toggle { min-height: 0; }
+  .cin-card .card-info > .meta:nth-of-type(1) { margin-top: 6px; }
+  .cin-card .card-info > .meta:nth-of-type(2) { margin-top: 4px; }
+  .cin-card .next-wrap { margin-top: 10px; }
+}
+
+/* Cines en celular: la flecha del acordeón arriba a la derecha, como en las películas; el título no pasa por debajo */
+@media (max-width: 719px) {
+  .cin-card { position: relative; }
+  .cin-card h3 .chev { position: absolute; top: 10px; right: 10px; }
+  .cin-card .card-toggle { padding-right: 28px; }
+}
