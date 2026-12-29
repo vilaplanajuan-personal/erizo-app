@@ -169,7 +169,7 @@ a { color: inherit; }
 }
 .controls.away { transform: translateY(-110%); }
 .controls::after { /* tira de película */
-  content: ''; display: block; height: 10px; margin: 10px calc(-1 * var(--side)) 0;
+  content: ''; display: block; height: 10px; margin: 16px calc(-1 * var(--side)) 0;
   background: var(--strip);
 }
 
@@ -236,7 +236,7 @@ a { color: inherit; }
 .chip.clear:hover { color: var(--text); border-color: var(--muted); }
 
 /* ---------- main ---------- */
-main { padding: 12px var(--side) 24px; }
+main { padding: 20px var(--side) 24px; }
 .viewbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .seg { display: inline-flex; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .seg button { border: 0; background: none; min-height: var(--tap); padding: 0 16px; border-radius: 10px; font-size: 14px; color: var(--muted); }
@@ -295,14 +295,14 @@ main { padding: 12px var(--side) 24px; }
   letter-spacing: inherit; text-transform: inherit;
 }
 .chev { flex: none; width: 20px; height: 20px; fill: var(--faint); transition: transform 0.2s; }
-.card[data-open] .chev { transform: rotate(180deg); }
+.card[data-open] > .card-head .chev, .cin-row[data-open] > .row-h .chev { transform: rotate(180deg); }
 .meta { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .next { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.cin-card { grid-template-columns: auto 1fr auto; }
+.cin-card { grid-template-columns: auto 1fr; }
 .cin-card > .mark { width: 40px; height: 40px; border-radius: 10px; font-size: 13px; margin-top: 4px; }
 .chain-name { font-family: var(--font); font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); margin-left: 4px; }
 
-.card-body { padding: 0 12px 12px; border-top: 1px solid var(--line); }
+.card-body { padding: 10px 12px 12px; border-top: 1px solid var(--line); }
 .synopsis { margin: 10px 0 2px; font-size: 13px; color: var(--muted); max-width: 70ch; }
 .card-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .chain-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 4px -12px 8px; padding: 2px 12px; }
@@ -310,23 +310,39 @@ main { padding: 12px var(--side) 24px; }
 .chain-chips .mark { margin-right: 0; }
 
 /* Cines de una película / películas de un cine: lista plana, todo visible */
-.cin-rows { display: grid; gap: 0; }
+.cin-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.cin-row { min-width: 0; }
 .zone-sub { margin: 6px 0 -2px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .zone-sub[hidden], .cin-row[hidden] { display: none; }
-.cin-row { padding: 12px 0 14px; border-top: 1px solid var(--line); }
-.row-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.row-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cin-row { border-top: 1px solid var(--line); }
+.cin-row:not(.acc) { padding: 12px 0 24px; }
+/* Acordeón por cine (vista de película): uno abierto a la vez */
+.row-h { margin: 0; font: inherit; }
+.row-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; scroll-margin-top: calc(var(--ctrl-h, 0px) + 12px); }
+.row-toggle .mark { margin-right: 0; width: 32px; height: 32px; font-size: 12px; border-radius: 8px; flex: none; }
+.row-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.row-name { font-size: 15px; font-weight: 650; line-height: 1.25; }
+.row-txt .meta { margin: 0; }
+.row-sum { color: var(--faint); }
+.row-toggle:hover .row-name { color: var(--accent); }
+.row-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.row-body { padding: 0 0 24px; }
+.row-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
+.row-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0 8px; }
+.row-title { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 220px; }
 .row-title .mark { margin-right: 0; width: 28px; height: 28px; font-size: 11px; border-radius: 8px; flex: none; }
 .row-title h3, .row-title h4 { margin: 0; font-family: var(--font); font-size: 15px; font-weight: 650; text-transform: none; letter-spacing: 0; line-height: 1.2; }
 .row-title .meta { margin-top: 1px; }
-.row-actions { display: flex; align-items: center; gap: 2px; flex: none; }
-.star { display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); margin: -6px 0; border: 0; background: none; border-radius: 50%; }
-.star svg { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
-.star[aria-pressed='true'] svg { fill: var(--accent); stroke: var(--accent); }
-.ext { display: inline-flex; align-items: center; gap: 4px; flex: none; min-height: var(--tap); padding: 0 6px; font-size: 13px; color: var(--accent); text-decoration: none; }
+.row-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.ext { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 0 14px; font-size: 13px; color: var(--accent); text-decoration: none; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 999px; transition: border-color .15s, background-color .15s, color .15s; }
+.ext:hover { border-color: currentColor; background: color-mix(in srgb, currentColor 10%, transparent); }
 .ext svg { width: 12px; height: 12px; fill: currentColor; }
+/* Segundo enlace del cine (Google Maps): discreto, no compite con "Ver cine" */
+.ext2 { color: var(--muted); }
+.ext2 svg { width: 14px; height: 14px; }
+.ext2:hover { color: var(--text); }
 .grp { padding-top: 10px; }
-.grp + .grp { margin-top: 2px; border-top: 1px dashed var(--line); }
+.grp + .grp { margin-top: 14px; border-top: 1px dashed var(--line); }
 .grp-label { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .fmt { padding: 1px 7px; border-radius: 6px; background: var(--surface-2); color: var(--text); font-weight: 700; font-size: 13px; }
 .fmt.premium { background: rgba(255,181,71,.14); color: var(--accent); }
@@ -452,7 +468,7 @@ main { padding: 12px var(--side) 24px; }
 /* ---------- pantallas anchas: póster más grande ---------- */
 @media (min-width: 720px) {
   .card-head { grid-template-columns: 84px 1fr; }
-  .cin-card { grid-template-columns: auto 1fr auto; }
+  .cin-card { grid-template-columns: auto 1fr; }
   .poster { width: 84px; }
 }
 
@@ -476,8 +492,6 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
 .show-all { margin-top: 8px; padding: 0 16px; justify-content: center; line-height: 1.2; }
 .also { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
 .also .ghost { min-height: 36px; padding: 0 12px; font-size: 13px; }
-.fav-mini { display: inline-flex; align-items: center; margin-left: 6px; color: var(--accent); vertical-align: 1px; font-size: 14px; }
-.chip.sep { margin-left: 6px; }
 .filters .grp-lab { flex: none; align-self: center; margin: 0 2px 0 6px; font-size: 13px; color: var(--faint); }
 .offline-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; }
 
@@ -516,7 +530,6 @@ p, dd, .notice, .stale-note { text-wrap: pretty; }
 /* Chapa de resumen: botón que lleva a la misma función dentro de la lista */
 button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .time.flash { background: rgba(255, 181, 71, 0.28); box-shadow: inset 0 0 0 2px var(--accent); }
-.time.mini .go { display: none; }
 /* Compartir: chico y sutil, bajo el contador de cines */
 .share-mini {
   display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 6px 0 0; padding: 0 12px 0 10px;
@@ -526,6 +539,33 @@ button.time { border: 0; font: inherit; color: inherit; text-align: left; cursor
 .share-mini:hover { color: var(--text); border-color: var(--faint); }
 
 /* Insignia de la chapa de resumen: punto ámbar que titila + "Próxima función" */
-.nx { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 12px; line-height: 1.3; color: var(--accent); white-space: nowrap; }
+.nx { display: flex; max-width: 100%; align-items: center; gap: 6px; margin-top: 3px; font-size: 12px; line-height: 1.3; color: var(--accent); white-space: nowrap; }
 .nx i { position: relative; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .nx i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: live 1.8s ease-out infinite; }
+
+/* Respuesta táctil: las chapas se hunden al apretar, el póster crece al abrir, la flecha gira con inercia y el título se subraya */
+.time.mini { transition: transform .12s ease-out, background-color .15s; }
+.time.mini:hover { --r: 6px; }
+.time.mini:active { transform: translateY(1px) scale(.97); }
+.chev { transition: transform .45s cubic-bezier(.22, 1, .36, 1); }
+.card-head:not(.cin-card) .poster { transition: transform .4s cubic-bezier(.22, 1, .36, 1); }
+.card[data-open] .card-head:not(.cin-card) .poster { transform: scale(1.05); }
+/* Subrayado del título: una barra ámbar que app.js (placeUnderlines) coloca bajo la última línea */
+.tw { position: relative; }
+.ul {
+  position: absolute; left: 0; top: 100%; width: 0; height: 2px; background: var(--accent); pointer-events: none;
+  transform: scaleX(0); transform-origin: left; transition: transform .28s cubic-bezier(.22, 1, .36, 1);
+}
+.card-head:hover .ul, .card-toggle:focus-visible .ul { transform: scaleX(1); }
+/* Compartir: confirma en su lugar */
+.share-mini.done { color: var(--text); border-color: var(--text); }
+.share-mini.done svg { fill: var(--accent); }
+
+@media (max-width: 999px) { .nx-more { display: none; } } /* en chapas angostas: "Próxima" */
+
+/* Detalle de la tarjeta: saltos por zona (solo si la lista cruza más de una) */
+.zone-sub { scroll-margin-top: calc(var(--ctrl-h, 0px) + 12px); }
+.zone-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.zone-jump .ghost[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft, rgba(255,181,71,.12)); }
+.zone-jump .ghost { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.zone-jump .cnt { font-size: 13px; color: var(--muted); }

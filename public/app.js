@@ -59,10 +59,7 @@
   let lastShows = [];
   let pushNext = false;
   let sheetPopPending = false; // cerramos la hoja con history.back(): el popstate no debe releer la URL vieja
-  let keepSort = false; // marcar/desmarcar un cine no lo mueve de lugar en ese momento
-  let sortFavs = new Set();
   let offline = false;
-  const favs = new Set();
   const state = {
     day: '',
     q: '',
@@ -72,17 +69,15 @@
     fmt: '',
     from: '',
     now: false,
-    fav: false,
     view: 'movies',
     open: new Set(),
     chainTab: {},
     cinQ: {},
+    rowZone: {}, // película → zona filtrada en la lista de cines
+    rowOpen: {}, // película → cine abierto (-1: todos cerrados; sin dato: el primero)
     moreRows: new Set(),
     restored: false, // los filtros vienen de la visita anterior (localStorage)
   };
-  try {
-    (JSON.parse(localStorage.getItem('erizo-favs') || '[]') || []).forEach((id) => favs.add(id));
-  } catch { /* storage no disponible */ }
 
   // ---------- tiempo en Buenos Aires ----------
   function nowAR() {
@@ -122,9 +117,8 @@
     state.fmt = p.get('f') || '';
     state.from = p.get('h') || '';
     state.now = p.get('n') === '1';
-    state.fav = p.get('k') === '1';
     state.view = p.get('v') === 'cinemas' ? 'cinemas' : 'movies';
-    state.open = new Set((p.get('m') || '').split(',').filter(Boolean));
+    state.open = new Set((p.get('m') || '').split(',').filter(Boolean).slice(0, 1));
     state.restored = false;
     if (!location.hash) {
       try {
@@ -146,7 +140,6 @@
     if (state.fmt) p.set('f', state.fmt);
     if (state.from) p.set('h', state.from);
     if (state.now) p.set('n', '1');
-    if (state.fav) p.set('k', '1');
     if (state.view !== 'movies') p.set('v', state.view);
     if (state.open.size) p.set('m', [...state.open].join(','));
     const h = p.toString();
@@ -163,11 +156,6 @@
       localStorage.setItem('erizo-prefs', JSON.stringify({ z: [...state.zones], c: [...state.chains], l: state.lang }));
     } catch { /* storage no disponible */ }
   }
-  function saveFavs() {
-    try {
-      localStorage.setItem('erizo-favs', JSON.stringify([...favs]));
-    } catch { /* storage no disponible */ }
-  }
 
   // ---------- filtrado ----------
   function isPremium(f) {
@@ -179,7 +167,6 @@
     const now = NOW;
     const nowMin = toMin(now.hm);
     const q = norm(S.q).trim();
-    const favOn = S.fav && favs.size > 0;
     const out = [];
     for (const s of DATA.shows) {
       const [m, c, date, time, f, lang] = s;
@@ -196,7 +183,6 @@
       const cin = DATA.cinemas[c];
       if (S.zones.size && !S.zones.has(cin.zone)) continue;
       if (S.chains.size && !S.chains.has(cin.chain)) continue;
-      if (favOn && !favs.has(cin.id)) continue;
       if (S.lang && lang !== S.lang) continue;
       const fm = DATA.formats[f];
       if (S.fmt === '2D' && fm.dim !== '2D') continue;
@@ -209,7 +195,7 @@
   }
 
   // ---------- foco: los re-render no deben tirar a nadie al inicio ----------
-  const FOCUS_ATTRS = ['data-day', 'data-zone', 'data-lang', 'data-chain', 'data-fmt', 'data-from', 'data-goto', 'data-toggle', 'data-share', 'data-fav', 'data-card-chain', 'data-drop', 'data-act'];
+  const FOCUS_ATTRS = ['data-day', 'data-zone', 'data-lang', 'data-chain', 'data-fmt', 'data-from', 'data-goto', 'data-row', 'data-toggle', 'data-share', 'data-card-chain', 'data-drop', 'data-act'];
   function focusSel(el) {
     if (!el || el === document.body) return null;
     if (el.id) return '#' + CSS.escape(el.id);
@@ -234,7 +220,6 @@
   // Cinemark: el link abre una lista de funciones, no la compra directa.
   const listIcon = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>';
   const goIcon = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3Z"/></svg>';
-  const starIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>';
   const warnIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2Zm1 14h-2v-5h2v5Zm0 3h-2v-2h2v2Z"/></svg>';
   const checkIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 17.5-5-5 1.4-1.4 3.6 3.6 8.6-8.6 1.4 1.4-10 10Z"/></svg>';
 
@@ -275,7 +260,7 @@
     return state.chains.size + (state.fmt ? 1 : 0) + (state.from ? 1 : 0) + (state.lang ? 1 : 0);
   }
   function hasFilters() {
-    return state.zones.size > 0 || state.chains.size > 0 || !!state.lang || !!state.fmt || !!state.from || state.now || (state.fav && favs.size > 0);
+    return state.zones.size > 0 || state.chains.size > 0 || !!state.lang || !!state.fmt || !!state.from || state.now;
   }
   // La hoja solo tiene cadena, formato, horario e idioma; "Limpiar" de los chips borra todo.
   function clearSheetFilters() {
@@ -287,7 +272,6 @@
     clearSheetFilters();
     state.zones.clear();
     state.now = false;
-    state.fav = false;
   }
 
   function renderFilters() {
@@ -304,7 +288,6 @@
       `<button class="chip" data-act="now" aria-pressed="${state.now}" title="Funciones de los próximos ${NOW_WINDOW} minutos">Ahora</button>`,
       zones.length ? '<span class="grp-lab" id="zone-lab">Zona</span>' : '',
       ...zones.map((z) => `<button class="chip" data-zone="${z}" aria-pressed="${state.zones.has(z)}" aria-label="${z === 'CABA' ? 'CABA' : 'Zona ' + z}">${z}</button>`),
-      favs.size ? `<button class="chip" data-act="fav" aria-pressed="${state.fav}">Mis cines</button>` : '',
       hasFilters() ? `<button class="chip clear" data-act="clear" aria-label="Limpiar todos los filtros"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4Z"/></svg>Limpiar</button>` : '',
     ].join('');
     updateMore();
@@ -403,13 +386,13 @@
   }
   const ckTag = (cin) => (cin.chain === 'Cinemark' ? ' <em class="tag ckhint" title="Cinemark no permite abrir una función ya elegida">Elegís el horario en su sitio</em>' : '');
   const byTime = (a, b) => tkey(a[3]).localeCompare(tkey(b[3]));
-  // Mis cines primero; después por zona y nombre.
+  // Por zona y nombre.
   const cinSort = (a, b) => {
     const A = DATA.cinemas[a], B = DATA.cinemas[b];
-    return (sortFavs.has(A.id) ? 0 : 1) - (sortFavs.has(B.id) ? 0 : 1) || ZONE_ORDER.indexOf(A.zone) - ZONE_ORDER.indexOf(B.zone) || A.name.localeCompare(B.name);
+    return ZONE_ORDER.indexOf(A.zone) - ZONE_ORDER.indexOf(B.zone) || A.name.localeCompare(B.name);
   };
-  const groupKey = (cin) => (sortFavs.has(cin.id) ? 'Mis cines' : cin.zone);
-  const groupLabel = (g) => (g === 'Mis cines' ? g : g === 'CABA' ? 'CABA' : 'Zona ' + g);
+  const groupKey = (cin) => cin.zone;
+  const groupLabel = (g) => (g === 'CABA' ? 'CABA' : 'Zona ' + g);
 
   // `sub`: segunda línea de la chapa (nombre del cine o de la película); `mini`: chapa de resumen en la tarjeta.
   // `mini`: clave de la tarjeta; la chapa de resumen no sale al cine, lleva a esa misma función dentro de la lista.
@@ -436,7 +419,7 @@
     const sk = esc(showKey(s));
     const cls = ['time', mini ? 'mini' : '', out ? 'is-out' : '', cin.stale ? 'stale' : '', ck ? 'ck' : ''].filter(Boolean).join(' ');
     // Chapa de resumen: lleva la insignia "Próxima función" con un punto que titila.
-    const nx = mini ? '<span class="nx"><i aria-hidden="true"></i>Próxima función</span>' : '';
+    const nx = mini ? '<span class="nx"><i aria-hidden="true"></i><span>Próxima<span class="nx-more"> función</span></span></span>' : '';
     const inner = `<b>${time}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${nx}${tag}`;
     if (mini) return `<button type="button" class="${cls}" data-goto="${sk}" data-card="${esc(mini)}" title="Ver esta función en la lista" aria-label="${esc(`${time}${sub ? ' en ' + sub : ''}: ver en la lista`)}">${inner}</button>`;
     if (out) return `<span class="${cls}" data-sk="${sk}" aria-disabled="true">${inner}</span>`;
@@ -444,10 +427,9 @@
     return `<a class="${cls}" data-sk="${sk}" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(title)}">${inner}${ck ? listIcon : goIcon}</a>`;
   }
 
-  // Las próximas funciones (de Mis cines si hay) como links reales, con el lugar o la película al lado.
+  // Las próximas funciones, con el lugar o la película al lado.
   function nextLinks(list, label, cardKey) {
-    const mine = list.filter((s) => favs.has(DATA.cinemas[s[1]].id));
-    let pool = (mine.length ? mine : list).filter((s) => !(s[8] || s[7] === 0));
+    let pool = list.filter((s) => !(s[8] || s[7] === 0));
     if (!pool.length) pool = list;
     const seen = new Set();
     const picked = [];
@@ -494,10 +476,11 @@
     return m;
   }
 
-  const favButton = (cin) => {
-    const on = favs.has(cin.id);
-    return `<button class="star" data-fav="${esc(cin.id)}" aria-pressed="${on}" aria-label="${on ? 'Quitar de Mis cines' : 'Agregar a Mis cines'}: ${esc(cin.name)}">${starIcon}</button>`;
-  };
+  // Enlaces del cine: su página y, aparte, Google Maps con el lugar.
+  const mapsUrl = (cin) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([cin.name, cin.address || cin.area, 'Buenos Aires, Argentina'].filter(Boolean).join(', '));
+  const pinIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7Zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z"/></svg>';
+  const cinLinks = (cin) =>
+    `<a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a><a class="ext ext2" href="${esc(mapsUrl(cin))}" target="_blank" rel="noopener" aria-label="¿Dónde queda ${esc(cin.name)}? Abre Google Maps">${pinIcon}¿Dónde queda?</a>`;
 
   function renderMovies(shows) {
     const items = [...groupBy(shows, 0).entries()];
@@ -544,21 +527,36 @@
               .map((ci) => {
                 const cin = DATA.cinemas[ci];
                 const g = groupKey(cin);
-                const head = g !== lastG ? `<p class="zone-sub">${esc(groupLabel(g))}</p>` : '';
+                const head = g !== lastG ? `<h3 class="zone-sub" data-zs="${esc(g)}">${esc(groupLabel(g))}</h3>` : '';
                 lastG = g;
-                return `${head}<section class="cin-row" data-q="${esc(norm(`${cin.name} ${cin.area} ${cin.zone}`))}">
-                  <div class="row-head">
-                    <div class="row-title">${chainMark(cin.chain)}<div><h3>${esc(cin.chain)} ${esc(shortName(cin))}</h3><p class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</p></div></div>
-                    <div class="row-actions">${favButton(cin)}<a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a></div>
-                  </div>
-                  ${groupedTimes(byCin.get(ci))}
+                const list = byCin.get(ci);
+                const isOpen = (state.rowOpen[mv.id] === undefined ? rowsOrder[0] : state.rowOpen[mv.id]) === ci;
+                const rid = `r-${mv.id}-${ci}`;
+                const first = list.reduce((m, x) => (x[3] < m ? x[3] : m), list[0][3]);
+                return `${head}<section class="cin-row acc"${isOpen ? ' data-open' : ''} data-z="${esc(g)}" data-q="${esc(norm(`${cin.name} ${cin.area} ${cin.zone}`))}">
+                  <h4 class="row-h"><button class="row-toggle" data-row="${esc(mv.id)}|${ci}" aria-expanded="${isOpen}" aria-controls="${esc(rid)}">
+                    ${chainMark(cin.chain)}
+                    <span class="row-txt"><span class="row-name">${esc(cin.chain)} ${esc(shortName(cin))}</span><span class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</span><span class="meta row-sum">${list.length} ${list.length === 1 ? 'función' : 'funciones'} · desde ${esc(first)}</span></span>
+                    ${chevron}
+                  </button></h4>
+                  ${isOpen ? `<div class="row-body" id="${esc(rid)}"><div class="row-links">${cinLinks(cin)}</div>${groupedTimes(list)}</div>` : ''}
                 </section>`;
               })
               .join('');
+            // Saltos por zona: solo si la lista cruza más de una.
+            const zoneCount = new Map();
+            for (const ci of rowsOrder) zoneCount.set(groupKey(DATA.cinemas[ci]), (zoneCount.get(groupKey(DATA.cinemas[ci])) || 0) + 1);
+            const zoneJump =
+              zoneCount.size > 1
+                ? `<div class="zone-jump" role="group" aria-label="Filtrar cines por zona">${[...zoneCount].map(([g, n]) => `<button class="ghost" data-zf="${esc(mv.id)}" data-jz="${esc(g)}" aria-pressed="${state.rowZone[mv.id] === g}">${esc(groupLabel(g))}<small class="cnt">${n}</small></button>`).join('')}</div>`
+                : '';
             body = `<div class="card-body" id="${bodyId}">
               ${mv.synopsis ? `<p class="synopsis">${esc(mv.synopsis)}</p>` : ''}
+              <div class="card-tools">
               ${chainChips}
               ${rowsOrder.length > 6 ? `<label class="cin-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg><input type="search" data-cin-search="${esc(mv.id)}" value="${esc(state.cinQ[mv.id] || '')}" placeholder="Buscar cine o barrio" aria-label="Buscar cine o barrio para ${esc(mv.title)}" autocomplete="off" enterkeyhint="go" /></label>` : ''}
+              ${zoneJump}
+              </div>
               <p class="cin-empty" data-cin-empty="${esc(mv.id)}" hidden>Ningún cine coincide.</p>
               <div class="cin-rows" data-rows="${esc(mv.id)}">${rows}</div>
               ${rowsOrder.length > ROW_LIMIT ? `<button class="ghost more-rows" data-more="${esc(mv.id)}" hidden>Ver los ${rowsOrder.length - ROW_LIMIT} cines restantes</button>` : ''}
@@ -571,7 +569,7 @@
           <div class="card-head" data-head="${esc(mv.id)}">
             ${posterHTML(mv)}
             <div class="card-info">
-              <h2><button class="card-toggle" data-toggle="${esc(mv.id)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span>${esc(mv.title)}</span>${chevron}</button></h2>
+              <h2><button class="card-toggle" data-toggle="${esc(mv.id)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span class="tw"><span class="ttl">${esc(mv.title)}</span><i class="ul" aria-hidden="true"></i></span>${chevron}</button></h2>
               <p class="meta">${esc(meta)}</p>
               <p class="meta">En ${nCin} ${nCin === 1 ? 'cine' : 'cines'} ${few} ${stale}</p>
               <button class="share-mini" data-share="${esc(mv.id)}">${shareIcon}Compartir</button>
@@ -615,7 +613,7 @@
             .join('');
           body = `<div class="card-body" id="${bodyId}">
             ${cin.address ? `<p class="synopsis">${esc(cin.address)}</p>` : ''}
-            <div class="card-actions"><a class="ext" href="${esc(cin.url)}" target="_blank" rel="noopener">Ver cine ${extIcon}</a></div>
+            <div class="card-actions">${cinLinks(cin)}</div>
             <div class="cin-rows">${rows}</div>
             ${ckNote([cin])}
             ${seatNote(order.map((mi) => byMovie.get(mi)))}
@@ -625,12 +623,11 @@
           <div class="card-head cin-card" data-head="${esc(key)}">
             ${chainMark(cin.chain)}
             <div class="card-info">
-              <h3><button class="card-toggle" data-toggle="${esc(key)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span>${esc(shortName(cin))} <span class="chain-name">${esc(cin.chain)}</span></span>${chevron}</button></h3>
+              <h3><button class="card-toggle" data-toggle="${esc(key)}" aria-expanded="${open}"${open ? ` aria-controls="${bodyId}"` : ''}><span class="tw"><span class="ttl">${esc(shortName(cin))}</span><i class="ul" aria-hidden="true"></i> <span class="chain-name">${esc(cin.chain)}</span></span>${chevron}</button></h3>
               <p class="meta">${esc(whereText(cin))} ${staleTag(cin)}${ckTag(cin)}</p>
               <p class="meta">${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</p>
               <div class="next">${nextLinks(list, (s) => DATA.movies[s[0]].title, key)}</div>${open ? '' : `<button class="ghost show-all" data-toggle="${esc(key)}" aria-label="Ver las ${byMovie.size} películas de ${esc(cin.name)}">Ver las ${byMovie.size} ${byMovie.size === 1 ? 'película' : 'películas'}</button>`}
             </div>
-            ${favButton(cin)}
           </div>${body}
         </article>`;
       })
@@ -669,7 +666,6 @@
   const DROPS = [
     ['q', () => !!state.q, () => `“${state.q}”`, { q: '' }],
     ['now', () => state.now, () => 'Ahora', { now: false }],
-    ['fav', () => state.fav && favs.size > 0, () => 'Mis cines', { fav: false }],
     ['zones', () => state.zones.size > 0, () => [...state.zones].join(', '), { zones: new Set() }],
     ['chains', () => state.chains.size > 0, () => [...state.chains].join(', '), { chains: new Set() }],
     ['lang', () => !!state.lang, () => LANG_LONG[state.lang] || state.lang, { lang: '' }],
@@ -764,8 +760,6 @@
   function render() {
     const fk = focusSel(document.activeElement);
     NOW = nowAR();
-    if (!keepSort) sortFavs = new Set(favs);
-    keepSort = false;
     renderDays();
     if (state.now && state.day !== NOW.date) state.now = false;
     renderFilters();
@@ -779,6 +773,20 @@
     pushNext = false;
     restoreFocus(fk);
     setCtrlH();
+    placeUnderlines();
+  }
+  // Subrayado del título al apuntarlo: solo bajo la última línea, del largo exacto de esa línea.
+  function placeUnderlines() {
+    document.querySelectorAll('.tw').forEach((tw) => {
+      const ul = tw.querySelector('.ul');
+      const rects = tw.querySelector('.ttl').getClientRects();
+      if (!ul || !rects.length) return;
+      const last = rects[rects.length - 1];
+      const base = tw.getBoundingClientRect();
+      ul.style.left = last.left - base.left + 'px';
+      ul.style.width = last.width + 'px';
+      ul.style.top = last.bottom - base.top - 1 + 'px';
+    });
   }
   function safeRender() {
     try {
@@ -799,6 +807,19 @@
     toast._t = setTimeout(() => t.classList.remove('show'), 3500);
   }
 
+  // El botón confirma en su lugar: "Link copiado" con un tilde, y vuelve solo.
+  function shareDone(movieId) {
+    const b = document.querySelector(`[data-share="${CSS.escape(movieId)}"]`);
+    if (!b || b.classList.contains('done')) return;
+    const html = b.innerHTML;
+    b.classList.add('done');
+    b.innerHTML = `${checkIcon}Link copiado`;
+    setTimeout(() => {
+      b.classList.remove('done');
+      b.innerHTML = html;
+    }, 2200);
+  }
+
   async function share(movieId) {
     const mv = DATA.movies.find((m) => m.id === movieId);
     const p = new URLSearchParams(location.hash.slice(1));
@@ -808,7 +829,8 @@
     const text = `${mv.title}: horarios en todos los cines (Erizo)`;
     if (navigator.share) {
       try {
-        return await navigator.share({ title: mv.title, text, url });
+        await navigator.share({ title: mv.title, text, url });
+        return shareDone(movieId);
       } catch (e) {
         if (e && e.name === 'AbortError') return; // la persona canceló
       }
@@ -816,14 +838,25 @@
     try {
       await navigator.clipboard.writeText(url);
       toast('Link copiado');
+      shareDone(movieId);
     } catch {
       toast('No se pudo copiar el link');
     }
   }
 
+  // Filtro por zona dentro de la lista de cines de la película (tocar la activa la quita).
+  function filterZone(movieId, zone) {
+    state.rowZone[movieId] = state.rowZone[movieId] === zone ? '' : zone;
+    document.querySelectorAll(`[data-zf="${CSS.escape(movieId)}"]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.jz === state.rowZone[movieId])));
+    filterRows(movieId);
+  }
+
   // Las chapas del resumen abren la tarjeta y llevan a esa misma función dentro de la lista.
   function gotoShow(sk, cardKey) {
+    state.open.forEach((x) => { if (!x.startsWith('c-')) state.open.delete(x); });
     state.open.add(cardKey);
+    const rci = +sk.split('|')[1];
+    if (DATA.movies.some((m) => m.id === cardKey)) state.rowOpen[cardKey] = rci;
     safeRender();
     const find = () => {
       const head = document.querySelector(`[data-head="${CSS.escape(cardKey)}"]`);
@@ -834,6 +867,7 @@
     if (!el) {
       // La cadena elegida en la tarjeta la dejaba afuera: volvemos a "Todas".
       state.chainTab[cardKey] = '';
+      state.rowZone[cardKey] = '';
       safeRender();
       el = find();
     }
@@ -843,6 +877,7 @@
       // Cine fuera de los primeros de la lista, o filtrado por la búsqueda de la tarjeta.
       state.moreRows.add(cardKey);
       state.cinQ[cardKey] = '';
+      state.rowZone[cardKey] = '';
       safeRender();
       el = find() || el;
     }
@@ -853,12 +888,30 @@
   }
 
   document.addEventListener('click', (e) => {
+    const zf = e.target.closest('[data-zf]');
+    if (zf) return filterZone(zf.dataset.zf, zf.dataset.jz);
+    const rw = e.target.closest('[data-row]');
+    if (rw) {
+      const [mid, ci] = rw.dataset.row.split('|');
+      const wasOpen = rw.getAttribute('aria-expanded') === 'true';
+      state.rowOpen[mid] = wasOpen ? -1 : +ci;
+      safeRender();
+      if (!wasOpen) {
+        const nb = document.querySelector(`[data-row="${CSS.escape(rw.dataset.row)}"]`);
+        if (nb) {
+          const r = nb.getBoundingClientRect();
+          if (r.top < 70 || r.bottom > innerHeight) nb.scrollIntoView({ block: 'start' });
+        }
+      }
+      return;
+    }
     const g = e.target.closest('[data-goto]');
     if (g) return gotoShow(g.dataset.goto, g.dataset.card);
     if (e.target.closest('a') || e.target.closest('.next')) return;
     const t = e.target.closest('button, [data-head]');
     if (!t) return;
     const d = t.dataset;
+    let reveal = null;
     const inSheet = !!t.closest('#sheet');
     if (d.day) {
       state.day = d.day;
@@ -885,15 +938,16 @@
     else if (d.more) state.moreRows.add(d.more);
     else if (d.toggle || d.head) {
       const k = d.toggle || d.head;
-      state.open.has(k) ? state.open.delete(k) : state.open.add(k);
+      // Una tarjeta abierta a la vez por vista: abrir una cierra la otra.
+      if (state.open.has(k)) state.open.delete(k);
+      else {
+        const isC = (x) => x.startsWith('c-');
+        [...state.open].forEach((x) => { if (isC(x) === isC(k)) state.open.delete(x); });
+        state.open.add(k);
+        reveal = k;
+      }
     } else if (d.share) return share(d.share);
-    else if (d.fav) {
-      favs.has(d.fav) ? favs.delete(d.fav) : favs.add(d.fav);
-      if (!favs.size) state.fav = false;
-      saveFavs();
-      keepSort = true;
-      toast(favs.has(d.fav) ? 'Cine agregado a Mis cines' : 'Cine quitado de Mis cines');
-    } else if (d.drop) {
+    else if (d.drop) {
       applyDrop(d.drop);
       savePrefs();
     }
@@ -904,8 +958,6 @@
       state.now = !state.now;
       if (state.now) state.day = NOW.date;
       state.restored = false;
-    } else if (d.act === 'fav') {
-      state.fav = !state.fav;
     } else if (d.act === 'retry') {
       if (DATA) refresh().then((ok) => { if (!ok) safeRender(); });
       else load();
@@ -933,6 +985,12 @@
       renderSheet();
     }
     safeRender();
+    if (reveal) {
+      // Al cerrarse la tarjeta anterior el contenido sube: dejamos la nueva a la vista.
+      const h = document.querySelector(`[data-head="${CSS.escape(reveal)}"]`);
+      const c = h && h.closest('.card');
+      if (c && c.getBoundingClientRect().top < 80) c.scrollIntoView({ block: 'start' });
+    }
   });
   $('#sheet').addEventListener('click', (e) => {
     if (e.target.id === 'sheet') closeSheet();
@@ -978,7 +1036,8 @@
     if (!wrap) return;
     const q = norm(state.cinQ[movieId] || '').trim();
     const rowEls = [...wrap.children].filter((el) => !el.classList.contains('zone-sub'));
-    const limited = !q && !state.moreRows.has(movieId) && rowEls.length > ROW_LIMIT;
+    const zf = state.rowZone[movieId] || '';
+    const limited = !q && !zf && !state.moreRows.has(movieId) && rowEls.length > ROW_LIMIT;
     let visible = 0;
     let idx = 0;
     let head = null;
@@ -990,7 +1049,7 @@
         head = el;
         headHasRow = false;
       } else {
-        const show = (!q || (el.dataset.q || '').includes(q)) && (!limited || idx < ROW_LIMIT);
+        const show = (!q || (el.dataset.q || '').includes(q)) && (!zf || el.dataset.z === zf) && (!limited || idx < ROW_LIMIT);
         idx++;
         el.hidden = !show;
         if (show) {
@@ -1063,6 +1122,10 @@
     updateMore();
     setCtrlH();
   });
+
+  // Los saltos de línea cambian con el ancho y cuando llega la tipografía.
+  new ResizeObserver(placeUnderlines).observe($('#list'));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeUnderlines);
 
   // ---------- carga ----------
   async function fetchData() {
