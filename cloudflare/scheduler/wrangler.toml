@@ -1,0 +1,8 @@
+name = "erizo-scheduler"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# Horas en UTC (Argentina = UTC-3), minutos 7 y 37 como el cron de GitHub.
+# 9:07 a 23:37 y 0:07 a 2:37 UTC = 6:07 a 20:37 y 21:07 a 23:37 h en Argentina.
+[triggers]
+crons = ["7,37 9-23 * * *", "7,37 0-2 * * *"]

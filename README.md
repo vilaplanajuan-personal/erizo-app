@@ -14,7 +14,7 @@ Erizo junta todos los horarios de las cadenas grandes de Buenos Aires (CABA y GB
 3. Andá a **Actions → Actualizar Erizo → Run workflow** para la primera corrida.
 4. Cuando termine (unos 2 minutos), la página queda en `https://TU-USUARIO.github.io/erizo/`.
 
-Después corre sola cada 30 minutos entre las 10 y las 23 h, y una vez a las 6 h para cargar el día. Para cambiar la frecuencia, editá las líneas `cron` en `.github/workflows/erizo.yml` (el mínimo que acepta GitHub es cada 5 minutos, y las corridas pueden atrasarse cuando hay mucha carga).
+Después corre sola cada 30 minutos entre las 10 y las 23 h, y una vez a las 6 h para cargar el día. Para cambiar la frecuencia, editá las líneas `cron` en `.github/workflows/erizo.yml` (el mínimo que acepta GitHub es cada 5 minutos, y las corridas pueden atrasarse cuando hay mucha carga). Por eso hay un despertador de respaldo (ver «Despertador externo» más abajo).
 
 ## Días con cartelera parcial
 
@@ -62,6 +62,20 @@ npx wrangler secret put ERIZO_KEY    # pegar la clave
 
 - `CINEPOLIS_PROXY_URL`: la URL `*.workers.dev` del Worker.
 - `CINEPOLIS_PROXY_KEY`: la misma clave que `ERIZO_KEY`.
+
+## Despertador externo
+
+Los cron de GitHub Actions son de mejor esfuerzo: con mucha carga GitHub los demora o directamente los saltea (un día corrieron 4 de unas 29 veces y la cartelera quedó con horas de atraso). Para no depender de eso hay un Cloudflare Worker (`cloudflare/scheduler/`) con su propio cron, mucho más puntual, que cada 30 minutos le pide a GitHub que lance el workflow "Actualizar Erizo" (el mismo botón "Run workflow"). El cron de GitHub sigue activo como respaldo.
+
+**Publicarlo** (desde `cloudflare/scheduler/`, con cuenta gratis de Cloudflare):
+
+1. En GitHub, creá un *fine-grained token* (Settings → Developer settings) solo para este repo, con el permiso **Actions: Read and write** y una fecha de vencimiento.
+2. `npx wrangler deploy`
+3. `npx wrangler secret put GITHUB_TOKEN` y pegá el token.
+
+**Comprobarlo:** en la pestaña Actions tiene que aparecer una corrida con evento `workflow_dispatch` en cada minuto 7 y 37 (UTC). Para probarlo a mano, `npx wrangler secret put TEST_KEY` y abrí `https://erizo-scheduler.<tu-cuenta>.workers.dev/?key=<esa clave>`.
+
+**Ojo con el vencimiento del token:** si vence o se revoca, el despertador falla sin avisar y volvemos al cron de GitHub. Anotá la fecha y renovalo (`wrangler secret put GITHUB_TOKEN` de nuevo).
 
 ## Correrlo en tu compu
 
